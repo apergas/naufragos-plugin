@@ -1,0 +1,14 @@
+{
+  "name": "naufragos-plugin",
+  "description": "Una isla en 3D que vive sola en tu navegador, con Claude de jefe de aldea y de guionista",
+  "owner": {
+    "name": "apergas"
+  },
+  "plugins": [
+    {
+      "name": "naufragos",
+      "source": "./plugins/naufragos",
+      "description": "Una isla en 3D que vive sola en tu navegador, con Claude de jefe de aldea y de guionista"
+    }
+  ]
+}
