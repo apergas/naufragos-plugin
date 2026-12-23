@@ -6,12 +6,12 @@ disable-model-invocation: true
 allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/run.mjs" *)
 ---
 
-Lo que pide el usuario: «$ARGUMENTS». Elige una sola palabra: `parar` si quiere pararla o cerrarla, `estado` si pregunta cómo va y `abrir` en cualquier otro caso o si no dice nada.
-
-Ejecuta una vez, sin leer código ni hacer nada más:
+Ejecuta esta orden tal cual, sin leer código ni hacer nada más:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/run.mjs" abrir
+node "${CLAUDE_PLUGIN_ROOT}/scripts/run.mjs" $ARGUMENTS
 ```
 
-(cambiando `abrir` por la palabra elegida. Si nombra un modelo, con `--model` o de palabra, usa `abrir` y añade al final `--model` y el nombre que ha dicho). Después cuéntale en dos o tres líneas lo que ha salido; con `ayuda`, copia la salida entera, sin resumirla ni añadir nada. Si ha fallado, enséñale el mensaje tal cual y no intentes arreglarlo sin que lo pida.
+Detrás del programa solo valen estas formas: nada, `abrir`, `parar`, `estado`, `-help` o `--model` con `haiku`, `sonnet` u `opus`. Si la orden falla porque el usuario lo ha pedido con otras palabras, repítela una vez con la forma que corresponda: «cómo va» es `estado`, «ciérrala» es `parar` y «ponla con opus» es `--model opus`.
+
+Después cuéntale en dos o tres líneas lo que ha salido. Si ha salido la ayuda, cópiala entera, sin resumirla ni añadir nada. Si sigue fallando, enséñale el mensaje tal cual y no intentes arreglarlo sin que lo pida.
