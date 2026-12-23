@@ -44,7 +44,7 @@ Después escribe `/naufragos` y se abrirá tu isla en el navegador. Si la orden 
 | `/naufragos` | Arranca tu isla y la abre en el navegador |
 | `/naufragos estado` | Dice el día, quién manda y lo último que ha pasado |
 | `/naufragos parar` | La guarda y la para |
-| `/naufragos --model opus` | La abre y cambia quién decide: `haiku` (el normal), `sonnet` u `opus` |
+| `/naufragos --model opus` | La abre y cambia quién decide: `haiku` (por defecto), `sonnet` u `opus` |
 | `/naufragos -help` | Enseña esta ayuda |
 
 **En la página**
@@ -59,8 +59,6 @@ Después escribe `/naufragos` y se abrirá tu isla en el navegador. Si la orden 
 
 - **El tiempo:** un día de la isla son 6 minutos y un año, 6 horas. Solo pasa con la isla en marcha.
 - **Cerrar la pestaña no la para:** se para sola tras media hora sin ninguna página abierta. Una pestaña olvidada cuenta como abierta.
-- **Cuánto gasta:** consultas cortas a Claude, unas 20 por hora y 250 al día como mucho. Salen del límite de uso de tu suscripción, nunca de una clave de pago. Si tienes activado el uso extra y ya has agotado el límite, podrían cobrarse. Sin conexión, sin cupo o sin suscripción, la isla sigue y decide el juego.
-- **El modelo:** el que elijas se recuerda. Sonnet y Opus escriben algo mejor, pero cada consulta gasta unas 15 o 30 veces más que con Haiku.
 - **Tu isla:** se guarda en `~/.naufragos`, solo en tu ordenador. Para empezar otra, párala y borra esa carpeta; la anterior se pierde.
 
 **Si algo falla**
