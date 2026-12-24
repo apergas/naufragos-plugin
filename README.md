@@ -29,6 +29,7 @@ No tiene final. La abres un rato, la cierras y, al volver, sigue donde la dejast
 - **No hace falta tenerla abierta.** Todo se va apuntando y, al abrirla, las cajas están en la playa, la obra ha avanzado y un resumen te lo cuenta.
 - **Solo premia.** Si no trabajas, la aldea no crece, pero nadie pasa hambre por eso. Si las pruebas fallan, no pasa nada.
 - **No gasta tokens.** Contar tu trabajo no hace ninguna consulta. Y al revés: los que te sobren no se pueden pasar a la isla, porque el límite de uso no se traspasa.
+- **Claude trabajando.** Mientras Claude trabaja, la isla lo dice arriba, sin sonido.
 - **La campana.** Con la isla abierta, si Claude te pregunta algo o pide permiso, alguien te hace señas y la pestaña pone «🔔 Claude te espera» hasta que contestas. Si ha terminado, lo dice y se quita solo a los 20 segundos. El sonido empieza apagado: se enciende con el botón `🔕`.
 - **¿Prefieres que vaya sola?** `/naufragos --auto` abre otra isla que crece por su cuenta, sin mirar tu trabajo. Son dos islas distintas y se ve una cada vez.
 

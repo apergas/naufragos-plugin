@@ -15,6 +15,8 @@ const FAILED = /\b[1-9]\d* (failed|failing|failures?|errors?)\b|\bfail(ed|ures?)
 const TAG = /\bgit( -C \S+)? tag(?![^|;&]* (-l|-d|-n\d*|-v|--list|--delete|--contains|--points-at|--merged)\b) (-\S+ +)*v?\d+\.\d+/;
 
 const sizeOf = file => { try { return statSync(file).size; } catch { return -1; } };
+/** Cuándo se apuntó algo por última vez. Si aún no hay nada, ahora. */
+const lastOf = file => { try { return statSync(file).mtimeMs; } catch { return Date.now(); } };
 /** Los tokens que Claude ha escrito desde la última vez. Cada respuesta ocupa varias líneas con la misma cuenta. */
 const count = (file, state) => {
   const size = sizeOf(file);
@@ -71,6 +73,8 @@ const main = () => {
   else if (what === 'PostToolUse') {
     // Si estaba esperando, es que ya le han contestado.
     if (existsSync(flag)) { wait(false); add('go'); }
+    // Y si no, una señal por minuto como mucho, para que la isla sepa que sigue trabajando.
+    else if (Date.now() - lastOf(base + '.jsonl') > 60000) add('go');
     const r = e.tool_response || {}, command = e.tool_name === 'Bash' && e.tool_input && !e.tool_input.run_in_background && !r.interrupted ? String(e.tool_input.command || '') : '';
     if (!command) return;
     // Lo que va entre comillas son mensajes, no órdenes.

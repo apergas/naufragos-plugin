@@ -14,7 +14,7 @@ export const PER_COMMIT = 2, COMMITS = 10, SHIP = 40, SHIPS = 1, BASKET = 5, TES
 /** Días que se guarda lo leído. */
 const KEEP = 30;
 /** Se espera un poco antes de tocar la campana, por si quien trabaja ya está ahí. Y pasado un rato deja de sonar: se ha ido. */
-export const RING = 10_000, /** Lo que dura el aviso de que ha terminado: no hay nada que contestar. */ BRIEF = 20_000, GONE = 30 * 60_000, LONG = 2 * 60 * 60_000;
+export const RING = 10_000, /** Lo que dura el aviso de que ha terminado: no hay nada que contestar. */ BRIEF = 20_000, GONE = 30 * 60_000, /** Sin señales este rato, ya no trabaja: al interrumpir a Claude no llega ningún aviso. */ QUIET = 10 * 60_000, LONG = 2 * 60 * 60_000;
 
 export const freshPost = (): Post => ({ read: {}, days: {}, seen: [], tests: 0 });
 const files = (dir: string): string[] => existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort() : [];
@@ -73,10 +73,15 @@ export const makeDesk = (dir: string): ((now?: number) => Desk) => {
     for (const f of files(dir)) {
       if (at[f] === undefined && now - (statSync(join(dir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) > LONG) continue;
       const { notes, to } = tail(join(dir, f), at[f] ?? 0, now); at[f] = to;
-      for (const e of notes) if (['start', 'go', 'wait', 'stop', 'end'].includes(e.k)) last.set(f, e);
+      for (const e of notes) {
+        const was = last.get(f);
+        if (['start', 'go', 'wait', 'stop', 'end'].includes(e.k)) last.set(f, e);
+        // Un commit o unas pruebas también son señal de que sigue.
+        else if (was && (was.k === 'start' || was.k === 'go')) last.set(f, { ...was, t: e.t });
+      }
     }
     const list = [...last.values()], since = (k: Note['k'], most: number): number => list.filter(e => e.k === k && now - e.t >= RING && now - e.t < most).length;
-    return { busy: list.filter(e => (e.k === 'start' || e.k === 'go') && now - e.t < LONG).length, waiting: since('wait', GONE), finished: since('stop', RING + BRIEF) };
+    return { busy: list.filter(e => (e.k === 'start' || e.k === 'go') && now - e.t < QUIET).length, waiting: since('wait', GONE), finished: since('stop', RING + BRIEF) };
   };
 };
 

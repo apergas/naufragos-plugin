@@ -1488,9 +1488,10 @@ var makePanel = (root, on) => {
   hide.title = "Esconder los textos (tecla H)";
   hide.setAttribute("aria-label", hide.title);
   hide.className = "keep";
-  const bell = el("div", "bell"), report = el("section", "report"), gist = el("p", ""), title = document.title, since = Date.now();
-  bell.hidden = report.hidden = true;
+  const bell = el("div", "bell"), work2 = el("div", "work"), report = el("section", "report"), gist = el("p", ""), title = document.title, since = Date.now();
+  bell.hidden = work2.hidden = report.hidden = true;
   bell.setAttribute("role", "alert");
+  work2.setAttribute("role", "status");
   report.setAttribute("role", "status");
   report.append(gist, button("\xD7", "Cerrar el resumen", () => {
     report.hidden = true;
@@ -1677,7 +1678,7 @@ var makePanel = (root, on) => {
       return [[el("h3", "", `Grupo ${Math.max(1, first2 + i + 1)}`), lines]];
     }).reverse().flat());
   };
-  root.append(bell, report, now, tools, talk, news, tale, card, diary, hall, lost);
+  root.append(bell, work2, report, now, tools, talk, news, tale, card, diary, hall, lost);
   const alive = /* @__PURE__ */ new Map();
   return {
     desk(d, online) {
@@ -1686,6 +1687,9 @@ var makePanel = (root, on) => {
       ringing = n > 0;
       bell.hidden = !n;
       if (n) set(bell, `\u{1F514} ${text}`);
+      const busy = online && !n ? d.busy : 0;
+      work2.hidden = !busy;
+      if (busy) set(work2, busy > 1 ? `\u{1F528} ${busy} sesiones de Claude trabajando` : "\u{1F528} Claude est\xE1 trabajando");
       const head2 = n ? `\u{1F514} ${text}` : title;
       if (document.title !== head2) document.title = head2;
       if (d.news) set(gist, d.news);
