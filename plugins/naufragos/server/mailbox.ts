@@ -14,7 +14,7 @@ export const PER_COMMIT = 2, COMMITS = 10, SHIP = 40, SHIPS = 1, BASKET = 5, TES
 /** Días que se guarda lo leído. */
 const KEEP = 30;
 /** Se espera un poco antes de tocar la campana, por si quien trabaja ya está ahí. Y pasado un rato deja de sonar: se ha ido. */
-export const RING = 10_000, GONE = 30 * 60_000, LONG = 2 * 60 * 60_000;
+export const RING = 10_000, /** Lo que dura el aviso de que ha terminado: no hay nada que contestar. */ BRIEF = 20_000, GONE = 30 * 60_000, LONG = 2 * 60 * 60_000;
 
 export const freshPost = (): Post => ({ read: {}, days: {}, seen: [], tests: 0 });
 const files = (dir: string): string[] => existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort() : [];
@@ -65,8 +65,8 @@ export const tidy = (dir: string, post: Post, now = Date.now()): void => {
   const left = new Set(files(dir)); for (const f of Object.keys(post.read)) if (!left.has(f)) delete post.read[f];
 };
 
-/** Cómo van las sesiones de Claude Code: cuántas trabajan y cuántas esperan a la persona. */
-export interface Desk { busy: number; waiting: number }
+/** Cómo van las sesiones de Claude Code: cuántas trabajan, cuántas esperan una respuesta y cuántas acaban de terminar. */
+export interface Desk { busy: number; waiting: number; finished: number }
 export const makeDesk = (dir: string): ((now?: number) => Desk) => {
   const at: Record<string, number> = {}, last = new Map<string, Note>();
   return (now = Date.now()) => {
@@ -75,8 +75,8 @@ export const makeDesk = (dir: string): ((now?: number) => Desk) => {
       const { notes, to } = tail(join(dir, f), at[f] ?? 0, now); at[f] = to;
       for (const e of notes) if (['start', 'go', 'wait', 'stop', 'end'].includes(e.k)) last.set(f, e);
     }
-    const list = [...last.values()], waits = (e: Note): boolean => e.k === 'wait' || e.k === 'stop';
-    return { busy: list.filter(e => (e.k === 'start' || e.k === 'go') && now - e.t < LONG).length, waiting: list.filter(e => waits(e) && now - e.t >= RING && now - e.t < GONE).length };
+    const list = [...last.values()], since = (k: Note['k'], most: number): number => list.filter(e => e.k === k && now - e.t >= RING && now - e.t < most).length;
+    return { busy: list.filter(e => (e.k === 'start' || e.k === 'go') && now - e.t < LONG).length, waiting: since('wait', GONE), finished: since('stop', RING + BRIEF) };
   };
 };
 

@@ -75,7 +75,7 @@ const listeners = new Set<ServerResponse>();
 const sent: Partial<Record<keyof World, string>> = {};
 const HIDDEN: readonly string[] = ['said', 'rng', 'post'];
 /** Las sesiones de Claude Code y, un rato tras abrir, el resumen de lo trabajado. */
-let around = '{"busy":0,"waiting":0,"news":""}';
+let around = '{"busy":0,"waiting":0,"finished":0,"news":""}';
 const parts = (): [keyof World, string][] => (Object.keys(world) as (keyof World)[]).filter(k => !HIDDEN.includes(k)).map(k => [k, JSON.stringify(world[k])]);
 const bundle = (list: [string, string][], every: number): string => `{"every":${every},"mind":"${mind?.state() ?? 'code'}","desk":${around},"world":{${list.map(([k, v]) => `"${k}":${v}`).join(',')}}}`;
 

@@ -8,7 +8,8 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
 const mark = text => createHash('sha256').update('naufragos ' + text).digest('hex').slice(0, 16);
-const WAITS = ['permission_prompt', 'idle_prompt', 'agent_needs_input', 'elicitation_dialog'];
+// «idle_prompt» no cuenta: solo dice que ya había terminado y nadie le ha escrito.
+const WAITS = ['permission_prompt', 'agent_needs_input', 'elicitation_dialog'];
 const TEST = /\b(npm (run )?(test|check)|npm t\b|(npx |pnpm |yarn |bun |deno )?(jest|vitest|playwright test|mocha)|(pnpm|yarn|bun|deno) (run )?test|node --test|pytest|go test|cargo (test|nextest)|swift test|xcodebuild\b.*\btest|gradlew?\b.*\b(test|check|build)|mvnw?\b.*\b(test|verify|package|install)|rspec|phpunit|dotnet test|make (test|check))/;
 const FAILED = /\b[1-9]\d* (failed|failing|failures?|errors?)\b|\bfail(ed|ures?)?:? [1-9]|✖|BUILD FAILED|TEST FAILED/i;
 const TAG = /\bgit( -C \S+)? tag(?![^|;&]* (-l|-d|-n\d*|-v|--list|--delete|--contains|--points-at|--merged)\b) (-\S+ +)*v?\d+\.\d+/;

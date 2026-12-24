@@ -1203,7 +1203,7 @@ var listen = (onReady, clock = () => performance.now()) => {
       last = world.minute - 1;
       came = clock();
       every = next;
-      feed = { world, desk: desk ?? { busy: 0, waiting: 0, news: "" }, online: true, minute: () => last + (feed.world.minute - last) * part(), at: where };
+      feed = { world, desk: desk ?? { busy: 0, waiting: 0, finished: 0, news: "" }, online: true, minute: () => last + (feed.world.minute - last) * part(), at: where };
       onReady(feed);
       return;
     }
@@ -1681,7 +1681,7 @@ var makePanel = (root, on) => {
   const alive = /* @__PURE__ */ new Map();
   return {
     desk(d, online) {
-      const n = online ? d.waiting : 0, text = n > 1 ? `${n} sesiones de Claude te esperan` : "Claude te espera";
+      const asks = online ? d.waiting : 0, n = online ? asks || d.finished : 0, text = asks > 1 ? `${asks} sesiones de Claude te esperan` : asks ? "Claude te espera" : "Claude ha terminado";
       if (n && !ringing && loud) ring();
       ringing = n > 0;
       bell.hidden = !n;
@@ -2673,7 +2673,7 @@ var run = (renderer, feed) => {
       drawCrates(live, mul(move(...ground(s.x, s.y)), turnY(Math.PI / 4)), world.cargo);
     }
     addEffects(puffs, { busy: feed.desk.busy > 0, buildings: standing, relief, time: clock, dark, wind: air.wind, calm: weather === "clear" || weather === "cloudy", camp });
-    const caller = feed.desk.waiting ? world.people.find((p) => !["sleep", "carry", "walk"].includes(p.act)) ?? null : null, from = camera.eye();
+    const caller = feed.desk.waiting || feed.desk.finished ? world.people.find((p) => !["sleep", "carry", "walk"].includes(p.act)) ?? null : null, from = camera.eye();
     world.people.forEach((p, i) => {
       const old = faces.get(p.id) ?? p.face, q = feed.at(i), aim = p === caller ? Math.atan2(from[0] - q.x, from[2] - q.y) : p.face, off = Math.atan2(Math.sin(aim - old), Math.cos(aim - old)), face = old + off * Math.min(1, dt * 8);
       faces.set(p.id, face);
@@ -2696,7 +2696,7 @@ var run = (renderer, feed) => {
       if (body) spots.push({ id: p.id, x: body.x * innerWidth, y: body.y * innerHeight });
       if (!s || s.x < 0 || s.x > 1 || s.y < 0 || s.y > 1.05) return;
       const at2 = { x: s.x * innerWidth, y: Math.max(p.say || p === caller ? 116 : 90, s.y * innerHeight - 8) };
-      if (p === caller) bubbles.push({ key: `${p.id} llama`, name: p.name, text: "\xA1Eh! Claude te espera.", ...at2 });
+      if (p === caller) bubbles.push({ key: `${p.id} llama`, name: p.name, text: feed.desk.waiting ? "\xA1Eh! Claude te espera." : "\xA1Eh! Claude ha terminado.", ...at2 });
       else if (p.say) bubbles.push({ key: p.id + p.say.text, name: p.id === world.village.chief?.id ? `${p.name}, ${p.woman ? "jefa" : "jefe"}` : p.name, text: p.say.text, ...at2 });
       else if (p.mood && camera.distance < 34) bubbles.push({ key: p.id + p.mood, text: p.mood === "sleep" ? "z" : ICONS[p.mood], ...at2 });
     });
