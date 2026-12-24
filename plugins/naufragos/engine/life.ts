@@ -2,15 +2,17 @@ import { strongest, remember, bond } from './bonds.ts';
 import { FIRST, NAMES, TRAITS, firstBond, pairKey } from './cast.ts';
 import type { Trait } from './cast.ts';
 import { DAY, momentAt } from './clock.ts';
-import { PLANS } from './camp.ts';
+import { collapse } from './camp.ts';
 import type { Site } from './site.ts';
-import { GROWN, LIFE_YEAR, SKILLS, STOCKS, ageOf, grown, roll, tell, write } from './world.ts';
+import { GROWN, LIFE_YEAR, SKILLS, STOCKS, ageOf, built, grown, roll, tell, write } from './world.ts';
 import type { Person, World } from './world.ts';
 
 /** Lo más que cabe en la isla, y desde cuántos ya no nacen niños. */
 export const MOST = 12, FULL = 10;
 /** Días que la isla se queda sola antes de que llegue otro grupo. En invierno no llega nadie: sin despensa no durarían. */
 export const ALONE = 5;
+/** Lo que aprende cada día un niño en la escuela, del oficio que le toca. */
+export const LESSON = 0.25;
 export const COUPLE = 45, GRAVES = 12;
 const pick = <T>(w: World, list: readonly T[]): T => list[Math.floor(roll(w) * list.length)]!;
 const list = (names: string[]): string => names.length < 2 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')}${/^I[^aeou]/.test(names.at(-1)!) ? ' e ' : ' y '}${names.at(-1)!}`;
@@ -79,7 +81,7 @@ const ruin = (w: World): void => {
   // El cuaderno del jefe se queda en las ruinas.
   Object.assign(w.village, { chief: null, order: null, council: null, before: null, next: 0, meet: 0 });
   for (const k of STOCKS) w.stock[k] = k === 'food' || k === 'water' ? 0 : Math.floor(w.stock[k] * 0.3);
-  w.buildings.forEach((b, i) => { b.damaged = false; b.done = Math.min(b.done, 0.2 + roll(w) * 0.25); b.needs = Object.fromEntries(Object.entries(PLANS[i]!.cost).map(([k, n]) => [k, Math.ceil(n / 2)])); });
+  collapse(w);
   tell(w, 'No queda nadie. La selva vuelve a cubrir el campamento.'); write(w, 'era', 'No queda nadie en la isla.');
 };
 const restart = (w: World, site: Site): void => {
@@ -110,6 +112,7 @@ export const life = (w: World, site: Site): void => {
     if (r < old) die(w, p, 'mientras dormía'); else if (r < old + fever) die(w, p, 'de fiebre');
   }
   if (clock === 9 * 60) for (const p of w.people) if (ageOf(w, p) === GROWN && (w.minute - p.born) % LIFE_YEAR < DAY) { const text = `${p.name} ya no es ${p.woman ? 'una niña' : 'un niño'}.`; tell(w, text); }
+  if (clock === 9 * 60 && built(w, 'school')) for (const p of w.people) if (ageOf(w, p) >= 6 && ageOf(w, p) < GROWN) { const k = SKILLS[p.mark % SKILLS.length]!; p.skill[k] = Math.min(40, p.skill[k] + LESSON); }
   if (clock === 10 * 60) {
     const free = w.people.filter(p => !p.partner && ageOf(w, p) >= 20 && ageOf(w, p) <= 60);
     for (const a of free) for (const b of free) if (a.id < b.id && !a.partner && !b.partner && !kin(a, b) && Math.abs(ageOf(w, a) - ageOf(w, b)) < 18 && bond(w, a, b) >= COUPLE) {

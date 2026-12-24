@@ -8,7 +8,7 @@ export interface Plant { kind: PlantKind; x: number; y: number; variant: number;
 export type SourceKind = 'tree' | 'berries' | 'rock' | 'fish' | 'herbs' | 'fibre' | 'stream';
 /** Un sitio de recursos: dónde está, dónde se pone quien trabaja y cuánto da cuando está lleno. */
 export interface SourceSite { kind: SourceKind; x: number; y: number; stand: Point; full: number }
-export interface Slot { kind: BuildingKind; x: number; y: number; /** Dónde se ponen los que trabajan en ella. */ stands: Point[] }
+export interface Slot { /** Un solar vale para cualquiera de las que van en solar. */ kind: BuildingKind | 'lot'; x: number; y: number; /** Casilla que ocupa. */ tile: number; /** Dónde se ponen los que trabajan en ella. */ stands: Point[] }
 /** Todo lo que se deduce de la isla y no cambia: no se guarda. */
 export interface Site {
   island: Island; slots: Slot[]; plants: Plant[]; sources: SourceSite[]; blocked: Set<number>; fire: Point;
@@ -22,6 +22,15 @@ const CAMP: [BuildingKind, number, number][] = [
   ['store', -1, -3], ['cabin', -3, -1], ['workshop', -3, -4], ['infirmary', 2, -4], ['shelter', -3, 2], ['well', 3, -1],
   ['garden', 1, 4], ['rack', 3, 2], ['torch', -1, 2], ['torch', 2, 0], ['torch', 0, -2],
 ];
+/** Solares que se usan como mucho. */
+export const LOTS = 4;
+/** Casillas entre un solar y lo que tiene al lado: lo que se busca y lo mínimo. */
+const ROOMY = [3, 2] as const;
+/** Todos los solares, y con aire alrededor. */
+export const spacious = (site: Site): boolean => {
+  const lots = site.slots.filter(s => s.kind === 'lot');
+  return lots.length === LOTS && lots.every(a => site.slots.every(b => a === b || (b.kind !== 'lot' && !HOUSES.includes(b.kind)) || Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) >= ROOMY[0]));
+};
 const HOUSES: readonly BuildingKind[] = ['store', 'cabin', 'workshop', 'infirmary', 'shelter', 'garden'];
 const GIVES: Partial<Record<PlantKind, SourceKind>> = { tree: 'tree', fig: 'tree', bush: 'berries', boulder: 'rock', palm: 'fibre', reeds: 'fibre', fern: 'herbs' };
 
@@ -73,7 +82,7 @@ export const makeSite = (island: Island): Site => {
   const landing = tiles.filter(p => can(p.x, p.y) && p.t !== 'stream').sort((a, b) => Math.hypot(a.x - beach.x, a.y - beach.y) - Math.hypot(b.x - beach.x, b.y - beach.y)).slice(0, 6).map(p => ({ x: p.x + 0.5, y: p.y + 0.5 }));
 
   const slots: Slot[] = placed.map(({ kind, x, y, tile }) => ({
-    kind, x, y, stands: ([[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const).map(([dx, dy]) => ({ x: tile.x + dx + 0.5, y: tile.y + dy + 0.5 })).filter(p => can(p.x, p.y) && at(p.x, p.y) !== 'stream').slice(0, 3),
+    kind, x, y, tile: id(tile.x, tile.y), stands: ([[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const).map(([dx, dy]) => ({ x: tile.x + dx + 0.5, y: tile.y + dy + 0.5 })).filter(p => can(p.x, p.y) && at(p.x, p.y) !== 'stream').slice(0, 3),
   }));
   const store = slots.find(s => s.kind === 'store')!, drop = store.stands[0]!;
 
@@ -147,6 +156,21 @@ export const makeSite = (island: Island): Site => {
   // Todas juntas: la más cercana a la hoguera que tenga sitio alrededor, y las siguientes a su lado.
   const heart = yard.find(p => yard.filter(q => Math.hypot(q.x - p.x, q.y - p.y) < 2.6).length >= 9) ?? yard[0] ?? fire, graves = yard.toSorted((a, b) => Math.hypot(a.x - heart.x, a.y - heart.y) - Math.hypot(b.x - heart.x, b.y - heart.y)).slice(0, 12);
   const bedside = beds.map(b => ([[0.55, 0.25], [-0.55, 0.25], [0, 0.6], [0, -0.6]] as const).map(([x, y]) => ({ x: b.x + x, y: b.y + y })).find(dry) ?? b);
+  // Lo nuevo va al final: si se pusiera antes, cambiarían los recursos y las islas guardadas no se podrían abrir.
+  const off = (list: readonly Point[], x: number, y: number, r: number): boolean => list.every(q => Math.hypot(q.x - x, q.y - y) >= r);
+  const add = (kind: Slot['kind'], p: Point, x = p.x + 0.5, y = p.y + 0.5): void => { slots.push({ kind, x, y, tile: id(p.x, p.y), stands: ([[0, 1], [1, 0], [-1, 0], [0, -1]] as const).map(([a, b]) => ({ x: p.x + a + 0.5, y: p.y + b + 0.5 })).filter(q => can(q.x, q.y) && at(q.x, q.y) !== 'stream') }); };
+  const wade = shore.filter(p => at(p.x, p.y + 1) === 'shallow' && can(p.x, p.y) && off(slots, p.x + 0.5, p.y + 0.5, 2) && off(landing, p.x + 0.5, p.y + 0.5, 1)).sort((a, b) => slipTo(a) - slipTo(b))[0];
+  if (wade) add('pier', wade, wade.x + 0.5, wade.y + 0.9);
+  const trunks = plants.filter(p => p.source !== null || ['palm', 'tree', 'fig', 'boulder'].includes(p.kind));
+  const mark = tiles.filter(p => p.t === 'grass' && can(p.x, p.y) && away(p) >= 2 && away(p) < 9 && [[0.5, 0.5, 1.2], [0.5, 0.5, 0.8]].some(([x, y, r]) => off(slots, p.x + x!, p.y + y!, r!)) && off(beds, p.x + 0.5, p.y + 0.5, 0.8) && off(graves, p.x + 0.5, p.y + 0.5, 0.9) && off(trunks, p.x + 0.5, p.y + 0.5, 0.7)).sort((a, b) => wear(a.x + 0.5, a.y + 0.5) - wear(b.x + 0.5, b.y + 0.5) > 0.4 ? 1 : wear(b.x + 0.5, b.y + 0.5) - wear(a.x + 0.5, a.y + 0.5) > 0.4 ? -1 : close(a, b))[0];
+  if (mark) add('totem', mark);
+  // Solares: con las ocho casillas de alrededor libres, así ninguno deja un sitio sin camino.
+  const yards = tiles.filter(p => (p.t === 'grass' || p.t === 'sand') && can(p.x, p.y) && away(p) >= 2.5 && away(p) <= 12
+    && [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]].every(([a, b]) => can(p.x + a!, p.y + b!) && at(p.x + a!, p.y + b!) !== 'stream')
+    && off(slots, p.x + 0.5, p.y + 0.5, 1.9) && off([...beds, ...landing], p.x + 0.5, p.y + 0.5, 1.1) && off(graves, p.x + 0.5, p.y + 0.5, 1.2) && off(sources.map(s => s.stand), p.x + 0.5, p.y + 0.5, 0.9) && off(trunks, p.x + 0.5, p.y + 0.5, 0.95)).sort(close);
+  // Primero, los que quedan con aire entre ellos y con las casas; si no bastan, los más justos.
+  let lots = 0;
+  for (const gap of ROOMY) for (const p of yards) if (lots < LOTS && slots.every(s => (s.kind !== 'lot' && !HOUSES.includes(s.kind as BuildingKind)) || Math.max(Math.abs(s.x - 0.5 - p.x), Math.abs(s.y - 0.5 - p.y)) >= gap)) { add('lot', p); lots++; }
   return {
     beds, bedside, graves, island, slots, plants, sources, blocked, wear, fire, drop, landing, wreck: { x: (beach.x + wet.x) / 2 + 0.5, y: (beach.y + wet.y) / 2 + 0.5 },
     seats: [...Array.from({ length: 8 }, (_, i) => around(1.12, i / 8 * Math.PI * 2 + 0.2)), ...Array.from({ length: 16 }, (_, i) => around(1.75, i / 16 * Math.PI * 2 + 0.6)).filter(dry)].slice(0, 12),

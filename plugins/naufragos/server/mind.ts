@@ -10,7 +10,8 @@ import { askOrder, askVoice, phrase, read, readOrder, readVoice } from './agents
 import type { Question } from './agents.ts';
 import { daysOfFood } from '../engine/talk.ts';
 import { weatherAt } from '../engine/weather.ts';
-import { ageOf } from '../engine/world.ts';
+import type { Site } from '../engine/site.ts';
+import { ageOf, inWork } from '../engine/world.ts';
 import type { Line, Person, World } from '../engine/world.ts';
 import type { Launch, Reply } from './haiku.ts';
 import { makeLog } from './health.ts';
@@ -28,7 +29,7 @@ const about = (w: World, p: Person, full: boolean): string => {
   return [`${who}: ${words}. ${voice} Está ${mood(p)}.`, `  Secreto, que solo cuenta si el dilema va de eso: ${secret}`, ties.length ? `  Con ${ties.join(', ')}.` : '', p.memories.length ? `  Recuerda: ${strongest(p, w.minute, many ? 2 : 3).map(m => m.text).join(' ')}` : ''].filter(Boolean).join('\n');
 };
 const scene = (w: World): string => {
-  const now = momentAt(w.minute), works = w.buildings.filter(b => b.done < 1).map(b => `${planOf(w, b).name}${missing(b) > 0 ? ' (falta material)' : ''}`);
+  const now = momentAt(w.minute), works = w.buildings.filter(inWork).map(b => `${planOf(b).name}${missing(b) > 0 ? ' (falta material)' : ''}`);
   return `Día ${now.day} en la isla, ${SEASON[now.season]}, ${SKY[weatherAt(w.seed, w.minute)]}. Comida para ${daysOfFood(w)}, ${Math.floor(w.stock.water)} de agua, ${Math.floor(w.stock.wood)} de madera, ${Math.floor(w.stock.medicine)} medicinas. ${works.length ? `En obras: ${works.join(', ')}.` : 'No hay obras.'}${w.graves.length && w.graves.at(-1)!.minute > w.minute - 6 * DAY ? ` Hace poco murió ${w.graves.at(-1)!.name}.` : ''}`;
 };
 const recent = (w: World): string => { const list = Object.entries(w.said).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([t]) => `«${t}»`); return list.length ? `Frases ya dichas, no las repitas: ${list.join(' ')}` : ''; };
@@ -51,7 +52,7 @@ interface Count { day: string; used: number; until: number }
 export interface Mind { /** Pregunta si hace falta. No espera: la isla nunca se para. */ look(): void; /** Quién decide ahora mismo. */ state(): 'ai' | 'code'; /** Consultas de hoy. */ asked(): number }
 
 /** Lleva las consultas de una isla: una a la vez, con tope diario que sobrevive a reiniciar y descanso tras un fallo. */
-export const makeMind = (w: World, dir: string, launch: Launch, allowed: () => Promise<boolean>, clock: () => number = Date.now, limit = LIMIT): Mind => {
+export const makeMind = (w: World, site: Site, dir: string, launch: Launch, allowed: () => Promise<boolean>, clock: () => number = Date.now, limit = LIMIT): Mind => {
   const file = join(dir, 'ia.json'), note = makeLog(dir, 'ia.jsonl', LOG), today = (): string => { const d = new Date(clock()); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
   mkdirSync(dir, { recursive: true });
   let count: Count = { day: today(), used: 0, until: 0 }, busy = false, last = '', right: boolean | null = null;
@@ -87,8 +88,8 @@ export const makeMind = (w: World, dir: string, launch: Launch, allowed: () => P
       const talk = async (): Promise<void> => {
         if (!await may()) return;
         if (d) await ask('dilema', { prompt: askDilemma(w) }, text => { const r = w.dilemma?.id === d.id ? readDilemma(w, text) : null; return r && answer(w, d.id, { ...r, by: 'ai' }) ? { choice: `${d.kind} ${r.option}`, say: r.lines.map(l => l.text) } : null; });
-        else if (asks.length) await Promise.all(asks.map(v => ask('consejo', askVoice(w, v.role), text => { const r = readVoice(text); return r && voiced(w, c!.day, v.role, r) ? { choice: `${v.role} ${r.hands}`, say: [r.text] } : null; })));
-        else await ask('orden', askOrder(w), text => { const r = w.village.advice === letter ? readOrder(w, text) : null; return r && ordered(w, day!, r) ? { choice: r.tasks.map(x => `${x.who} ${x.focus}`).join(', '), say: [...(r.reply ? [`Respuesta: ${r.reply}`] : []), r.text, ...r.tasks.map(x => x.text), ...(r.rule ? [`Norma: ${r.rule}`] : [])] } : null; });
+        else if (asks.length) await Promise.all(asks.map(v => ask('consejo', askVoice(w, v.role, site), text => { const r = readVoice(text); return r && voiced(w, c!.day, v.role, r) ? { choice: `${v.role} ${r.hands}`, say: [r.text] } : null; })));
+        else await ask('orden', askOrder(w, site), text => { const r = w.village.advice === letter ? readOrder(w, text) : null; return r && ordered(w, day!, r, 'ai', site) ? { choice: r.tasks.map(x => `${x.who} ${x.focus}`).join(', '), say: [...(r.work ? [`Obra: ${r.work.id}. ${r.work.text}`] : []), ...(r.reply ? [`Respuesta: ${r.reply}`] : []), r.text, ...r.tasks.map(x => x.text), ...(r.rule ? [`Norma: ${r.rule}`] : [])] } : null; });
       };
       const job = talk();
       job.catch(e => console.error('IA:', e instanceof Error ? e.message : e)).finally(() => { busy = false; });

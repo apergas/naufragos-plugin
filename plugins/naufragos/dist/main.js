@@ -192,10 +192,12 @@ var pairKey = (a, b) => a < b ? `${a}|${b}` : `${b}|${a}`;
 
 // engine/world.ts
 var NEEDS = ["hunger", "thirst", "sleep", "health", "spirit"];
+var usable = (b) => !!b && b.level >= 1 && !b.damaged;
+var inWork = (b) => b.done < 1 && !b.idle;
 var ageOf = (w, p) => Math.floor((w.minute - p.born) / LIFE_YEAR);
 var GROWN = 14;
 var grown = (w) => w.people.filter((p) => ageOf(w, p) >= GROWN);
-var built = (w, kind) => w.buildings.some((b) => b.kind === kind && b.done >= 1);
+var built = (w, kind) => w.buildings.some((b) => b.kind === kind && usable(b));
 var LIFE_YEAR = SEASON_DAYS * DAY;
 
 // engine/nature.ts
@@ -225,6 +227,8 @@ var CAMP = [
   ["torch", 2, 0],
   ["torch", 0, -2]
 ];
+var LOTS = 4;
+var ROOMY = [3, 2];
 var HOUSES = ["store", "cabin", "workshop", "infirmary", "shelter", "garden"];
 var GIVES = { tree: "tree", fig: "tree", bush: "berries", boulder: "rock", palm: "fibre", reeds: "fibre", fern: "herbs" };
 var makeSite = (island) => {
@@ -285,6 +289,7 @@ var makeSite = (island) => {
     kind,
     x,
     y,
+    tile: id(tile.x, tile.y),
     stands: [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].map(([dx, dy]) => ({ x: tile.x + dx + 0.5, y: tile.y + dy + 0.5 })).filter((p) => can(p.x, p.y) && at2(p.x, p.y) !== "stream").slice(0, 3)
   }));
   const store = slots.find((s) => s.kind === "store"), drop = store.stands[0];
@@ -359,6 +364,21 @@ var makeSite = (island) => {
   const yard = tiles.filter((p) => p.t === "grass" && can(p.x, p.y)).map(mid).filter((p) => Math.hypot(p.x - fire.x, p.y - fire.y) > 4 && wear(p.x, p.y) < 0.3 && plants.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 0.6) && slots.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 1.4)).sort((a, b) => Math.hypot(a.x - fire.x, a.y - fire.y) - Math.hypot(b.x - fire.x, b.y - fire.y));
   const heart = yard.find((p) => yard.filter((q) => Math.hypot(q.x - p.x, q.y - p.y) < 2.6).length >= 9) ?? yard[0] ?? fire, graves = yard.toSorted((a, b) => Math.hypot(a.x - heart.x, a.y - heart.y) - Math.hypot(b.x - heart.x, b.y - heart.y)).slice(0, 12);
   const bedside = beds.map((b) => [[0.55, 0.25], [-0.55, 0.25], [0, 0.6], [0, -0.6]].map(([x, y]) => ({ x: b.x + x, y: b.y + y })).find(dry) ?? b);
+  const off = (list, x, y, r) => list.every((q) => Math.hypot(q.x - x, q.y - y) >= r);
+  const add = (kind, p, x = p.x + 0.5, y = p.y + 0.5) => {
+    slots.push({ kind, x, y, tile: id(p.x, p.y), stands: [[0, 1], [1, 0], [-1, 0], [0, -1]].map(([a, b]) => ({ x: p.x + a + 0.5, y: p.y + b + 0.5 })).filter((q) => can(q.x, q.y) && at2(q.x, q.y) !== "stream") });
+  };
+  const wade = shore.filter((p) => at2(p.x, p.y + 1) === "shallow" && can(p.x, p.y) && off(slots, p.x + 0.5, p.y + 0.5, 2) && off(landing, p.x + 0.5, p.y + 0.5, 1)).sort((a, b) => slipTo(a) - slipTo(b))[0];
+  if (wade) add("pier", wade, wade.x + 0.5, wade.y + 0.9);
+  const trunks = plants.filter((p) => p.source !== null || ["palm", "tree", "fig", "boulder"].includes(p.kind));
+  const mark = tiles.filter((p) => p.t === "grass" && can(p.x, p.y) && away(p) >= 2 && away(p) < 9 && [[0.5, 0.5, 1.2], [0.5, 0.5, 0.8]].some(([x, y, r]) => off(slots, p.x + x, p.y + y, r)) && off(beds, p.x + 0.5, p.y + 0.5, 0.8) && off(graves, p.x + 0.5, p.y + 0.5, 0.9) && off(trunks, p.x + 0.5, p.y + 0.5, 0.7)).sort((a, b) => wear(a.x + 0.5, a.y + 0.5) - wear(b.x + 0.5, b.y + 0.5) > 0.4 ? 1 : wear(b.x + 0.5, b.y + 0.5) - wear(a.x + 0.5, a.y + 0.5) > 0.4 ? -1 : close(a, b))[0];
+  if (mark) add("totem", mark);
+  const yards = tiles.filter((p) => (p.t === "grass" || p.t === "sand") && can(p.x, p.y) && away(p) >= 2.5 && away(p) <= 12 && [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]].every(([a, b]) => can(p.x + a, p.y + b) && at2(p.x + a, p.y + b) !== "stream") && off(slots, p.x + 0.5, p.y + 0.5, 1.9) && off([...beds, ...landing], p.x + 0.5, p.y + 0.5, 1.1) && off(graves, p.x + 0.5, p.y + 0.5, 1.2) && off(sources.map((s) => s.stand), p.x + 0.5, p.y + 0.5, 0.9) && off(trunks, p.x + 0.5, p.y + 0.5, 0.95)).sort(close);
+  let lots = 0;
+  for (const gap of ROOMY) for (const p of yards) if (lots < LOTS && slots.every((s) => s.kind !== "lot" && !HOUSES.includes(s.kind) || Math.max(Math.abs(s.x - 0.5 - p.x), Math.abs(s.y - 0.5 - p.y)) >= gap)) {
+    add("lot", p);
+    lots++;
+  }
   return {
     beds,
     bedside,
@@ -669,6 +689,7 @@ var Puffs = class {
 };
 
 // viewer/buildings.ts
+var shownOf = (b) => b.level > 1 && b.kind !== "totem" ? `${b.kind}2` : b.kind;
 var POST = "#8a5f3e";
 var PLANK = "#b98556";
 var PALE = "#cfa06a";
@@ -714,7 +735,122 @@ var barrel = (b, m, x, z, r, h) => {
   b.put("cyl", m, x, h, z, r * 0.88, 0.012, r * 0.88, "#dcb27a");
 };
 var drawBuilding = (b, kind, m, night) => {
-  if (kind === "cabin") {
+  if (kind === "shelter2") {
+    b.put("box", m, 0, 0.03, 0, 0.86, 0.06, 0.8, "#a9a59a");
+    b.put("box", m, 0, 0.3, 0, 0.74, 0.28, 0.7, "#c99a63");
+    for (let k = 0; k < 7; k++) for (const s of [-1, 1]) b.rod(m, [s * 0.75, 0.04, -0.66 + k * 0.22], [s * 0.75, 0.58, -0.66 + k * 0.22], 0.045, k % 2 ? PLANK : POST);
+    const leaf = ["#4b9e4f", "#5fb055", "#7cc460", "#3f9150"];
+    for (const s of [-1, 1]) for (let r = 0; r < 6; r++) for (let q = 0; q < 8; q++) b.put("blob", m, s * (0.08 + r * 0.155), 1.12 - r * 0.125, -0.8 + q * 0.23 + r % 2 * 0.06, 0.16, 0.045, 0.16, hex(leaf[(r * 3 + q) % 4]), turnZ(-s * 0.68));
+    b.rod(m, [0, 1.18, -0.95], [0, 1.18, 0.98], 0.04, PLANK);
+    b.put("box", m, 0, 0.27, 0.71, 0.15, 0.24, 0.02, "#6b4630");
+    for (const s of [-1, 1]) {
+      b.rod(m, [s * 0.2, 1.36, 0.9], [-s * 0.12, 1.1, 0.9], 0.03, PLANK);
+      b.put("box", m, s * 0.42, 0.36, 0.71, 0.1, 0.09, 0.02, night ? glow("#ffdf86") : "#7fb6c4");
+    }
+  } else if (kind === "store2") {
+    house(b, m, { w: 0.8, high: 0.8, wall: "#b8a283", roof: ["#c9573f", "#b34a35"], tall: 0.8 });
+    for (const x of [-0.62, 0.62]) b.put("cyl", m, x, 0.06, 0.74, 0.07, 0.75, 0.07, "#8f8d86");
+    b.put("cyl", m, -0.98, 0, 0.35, 0.26, 0.85, 0.26, "#e2c48d");
+    for (const y of [0.2, 0.55]) b.put("cyl", m, -0.98, y, 0.35, 0.27, 0.05, 0.27, "#6f665c");
+    b.put("cone", m, -0.98, 0.85, 0.35, 0.33, 0.3, 0.33, "#c9573f");
+    for (const [x, z] of [[0.3, 0.98], [0.52, 1.02], [0.41, 0.86]]) b.put("sphere", m, x, 0.1, z, 0.12, 0.13, 0.1, "#e9d3a2");
+  } else if (kind === "well2") {
+    drawBuilding(b, "well", m, night);
+    b.put("box", m, 0.68, 0.14, 0.3, 0.24, 0.14, 0.34, "#a9ada9");
+    b.put("box", m, 0.68, 0.285, 0.3, 0.19, 8e-3, 0.29, "#4bb9d6");
+    for (const z of [-0.62, 0.66]) b.rod(m, [-0.62, 0, z], [-0.62, 0.86, z], 0.028, POST);
+    b.rod(m, [-0.62, 0.8, -0.62], [-0.62, 0.8, 0.66], 8e-3, "#efe0c0", false);
+    ["#fff6df", "#e8604f", "#6cc2b3", "#ffd65c"].forEach((c2, k) => b.put("box", m, -0.62, 0.64, -0.42 + k * 0.28, 0.012, 0.15, 0.1, c2));
+  } else if (kind === "garden2") {
+    drawBuilding(b, "garden", m, night);
+    for (const [x, z, sx, sz] of [[0.84, 0, 0.09, 0.93], [0, 0.84, 0.93, 0.09]]) {
+      b.put("box", m, x, 0.04, z, sx, 0.05, sz, "#a9ada9");
+      b.put("box", m, x, 0.092, z, sx * 0.6, 6e-3, sz * 0.97, "#4bb9d6");
+    }
+    b.rod(m, [-0.4, 0, -0.45], [-0.4, 0.75, -0.45], 0.025, POST);
+    b.rod(m, [-0.62, 0.55, -0.45], [-0.18, 0.55, -0.45], 0.022, POST);
+    b.put("sphere", m, -0.4, 0.8, -0.45, 0.09, 0.09, 0.09, "#e9d3a2");
+    b.put("cone", m, -0.4, 0.85, -0.45, 0.16, 0.12, 0.16, "#d9a845");
+    b.put("box", m, -0.4, 0.5, -0.45, 0.11, 0.12, 0.05, "#e8604f");
+  } else if (kind === "cabin2") {
+    house(b, m, { w: 0.82, high: 0.78, wall: "#b4b8b4", roof: ["#5f7f93", "#527084"], tall: 0.85 });
+    pane(b, m, 0.82, night);
+    const wall = 0.82 * 0.86;
+    for (let r = 0; r < 5; r++) for (let k = 0; k < 7; k++) {
+      const x = -0.7 + k * 0.23 + r % 2 * 0.06, y = 0.14 + r * 0.14;
+      if (Math.abs(x) > 0.24 || y > 0.62) b.put("blob", m, x, y, wall, 0.09, 0.055, 0.025, ["#c6cac5", "#a3a8a5", "#d3d5cf"][(k + r) % 3]);
+      if (Math.abs(x) > 0.25) b.put("blob", m, 0.82, y, x * 0.9, 0.025, 0.055, 0.085, ["#c6cac5", "#a3a8a5", "#d3d5cf"][(k * 2 + r) % 3]);
+    }
+    b.put("box", m, -0.45, 1.25, -0.2, 0.12, 0.36, 0.12, "#9ba09a");
+    b.put("box", m, -0.45, 1.6, -0.2, 0.145, 0.04, 0.145, "#7d837f");
+  } else if (kind === "workshop2") {
+    house(b, m, { w: 0.78, high: 0.7, wall: "#8f8d8a", roof: ["#5b5f66", "#4c5057"], tall: 0.75 });
+    pane(b, m, 0.78, night);
+    b.put("box", m, 0.42, 1.12, -0.2, 0.17, 0.42, 0.17, "#a85c45");
+    b.put("box", m, 0.42, 1.52, -0.2, 0.2, 0.045, 0.2, "#6f3b2c");
+    b.put("box", m, -0.5, 0.16, 0.98, 0.2, 0.16, 0.15, "#a85c45");
+    b.put("box", m, -0.5, 0.33, 0.98, 0.15, 0.02, 0.1, glow("#ff8f2b"));
+    b.put("taper", m, 0.45, 0, 0.98, 0.13, 0.22, 0.12, POST);
+    b.put("box", m, 0.45, 0.28, 0.98, 0.2, 0.06, 0.08, "#3f454d");
+  } else if (kind === "infirmary2") {
+    house(b, m, { w: 0.78, high: 0.7, wall: "#fbf4e2", roof: ["#4f8fd0", "#417cb8"], tall: 0.85 });
+    b.put("box", m, 0.785, 0.42, 0, 0.022, 0.19, 0.06, "#e0493f");
+    b.put("box", m, 0.785, 0.42, 0, 0.022, 0.06, 0.19, "#e0493f");
+    b.put("box", m, -0.45, 0.1, 0.98, 0.3, 0.1, 0.13, "#96613d");
+    for (let k = 0; k < 6; k++) {
+      b.put("blob", m, -0.68 + k * 0.09, 0.25, 0.98, 0.055, 0.08, 0.08, hex(k % 2 ? "#8fd268" : "#58ac52", 0.2));
+      b.put("blob", m, -0.68 + k * 0.09, 0.34, 1, 0.025, 0.025, 0.025, k % 2 ? "#c78be0" : "#fff6df");
+    }
+    ["#7fd0c0", "#f0a83c", "#e8604f"].forEach((c2, k) => {
+      b.put("cyl", m, 0.36 + k * 0.13, 0, 0.96, 0.05, 0.15, 0.05, c2);
+      b.put("cyl", m, 0.36 + k * 0.13, 0.15, 0.96, 0.025, 0.05, 0.025, "#fff6df");
+    });
+  } else if (kind === "pier") {
+    for (let k = 0; k < 9; k++) b.put("box", m, 0, 0.27, -0.75 + k * 0.29, 0.34, 0.03, 0.125, k % 2 ? PLANK : PALE);
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 4; k++) b.rod(m, [s * 0.33, -0.5, -0.6 + k * 0.75], [s * 0.33, 0.46, -0.6 + k * 0.75], 0.045, POST);
+      b.rod(m, [s * 0.33, 0.42, 0.15], [s * 0.33, 0.42, 1.65], 0.014, "#efe0c0", false);
+    }
+    barrel(b, mul(m, move(0, 0.3, 0)), 0.15, 1.35, 0.1, 0.2);
+    b.rod(m, [-0.2, 0.3, 1.45], [-0.45, 0.95, 1.95], 0.014, PLANK);
+  } else if (kind === "pen") {
+    b.put("box", m, 0, 0.015, 0, 0.74, 0.03, 0.74, "#c9ab74");
+    const c2 = [[-0.78, -0.78], [0.78, -0.78], [0.78, 0.78], [-0.78, 0.78]];
+    c2.forEach((p, k) => {
+      const q = c2[(k + 1) % 4];
+      for (const y of [0.16, 0.32]) b.rod(m, [p[0], y, p[1]], [q[0], y, q[1]], 0.02, PALE);
+      for (let t = 0; t < 1; t += 0.25) {
+        const x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t;
+        b.rod(m, [x, 0, z], [x, 0.4, z], 0.03, PLANK);
+      }
+    });
+    b.put("box", m, -0.36, 0.34, -0.38, 0.28, 0.17, 0.25, "#d9a566");
+    for (const x of [-0.58, -0.14]) for (const z of [-0.58, -0.18]) b.rod(m, [x, 0, z], [x, 0.2, z], 0.025, POST);
+    b.put("box", m, -0.36, 0.33, -0.12, 0.08, 0.1, 0.012, "#5b3b28");
+    b.rod(m, [-0.36, 0.2, -0.12], [-0.3, 0.03, 0.2], 0.04, PALE);
+    thatch(b, m, 0.5, 0.36, 0.33, 0.28, ["#e88b5a", "#d3764a"]);
+    b.put("box", m, 0.45, 0.06, -0.5, 0.2, 0.05, 0.08, PLANK);
+    b.put("box", m, 0.45, 0.112, -0.5, 0.17, 8e-3, 0.055, "#f0c95a");
+  } else if (kind === "school") {
+    house(b, m, { w: 0.76, high: 0.66, wall: "#f6d98b", roof: ["#e8604f", "#d14f40"], tall: 0.7 });
+    pane(b, m, 0.76, night);
+    for (const s of [-1, 1]) b.rod(m, [s * 0.12, 1.2, 0], [s * 0.12, 1.62, 0], 0.03, PALE);
+    b.put("peak", m, 0, 1.6, 0, 0.2, 0.18, 0.2, "#e8604f");
+    b.put("cone", m, 0, 1.38, 0, 0.08, 0.14, 0.08, "#ffd65c");
+    b.put("box", m, -0.5, 0.33, 0.95, 0.24, 0.17, 0.02, "#2f5a4a");
+    b.put("box", m, -0.5, 0.38, 0.975, 0.13, 0.01, 6e-3, "#fffaf0");
+    b.put("box", m, -0.54, 0.3, 0.975, 0.09, 0.01, 6e-3, "#fffaf0");
+    for (const s of [-0.7, -0.3]) b.rod(m, [s, 0, 0.99], [s, 0.52, 0.93], 0.018, PLANK);
+  } else if (kind === "house") {
+    house(b, m, { w: 0.62, high: 0.6, wall: "#e9b8a0", roof: ["#d9a845", "#c79638"], tall: 0.75 });
+    pane(b, m, 0.62, night);
+    b.put("box", m, 0.68, 0.24, 0, 0.07, 0.05, 0.22, POST);
+    for (let k = 0; k < 5; k++) b.put("blob", m, 0.7, 0.32, -0.17 + k * 0.085, 0.045, 0.05, 0.045, ["#ff8fa8", "#ffffff", "#ffd65c"][k % 3]);
+    b.rod(m, [-0.62, 0, 0.72], [-0.62, 0.3, 0.72], 0.025, POST);
+    b.rod(m, [-0.2, 0, 0.72], [-0.2, 0.3, 0.72], 0.025, POST);
+    b.put("box", m, -0.41, 0.18, 0.72, 0.24, 0.025, 0.09, PALE);
+  } else if (kind === "totem") drawTotem(b, m, ["birth"]);
+  else if (kind === "cabin") {
     house(b, m, { w: 0.78, high: 0.72, wall: "#d9a566", roof: ["#e9bd58", "#d9a845"] });
     pane(b, m, 0.78, night);
   } else if (kind === "store") {
@@ -866,6 +1002,39 @@ var drawBuilding = (b, kind, m, night) => {
     }));
   }
 };
+var FACE = { birth: { skin: "#ffd65c", top: "#ff8fa8" }, death: { skin: "#cfd6da", top: "#6b7f8e" }, couple: { skin: "#f08a7a", top: "#e0493f" }, chief: { skin: "#e8904a", top: "#ffd65c" }, arrival: { skin: "#6cc2b3", top: "#4f8fd0" }, gift: { skin: "#b58be0", top: "#ffd65c" } };
+var drawTotem = (b, m, kinds) => {
+  const t = mul(m, turnY(Math.PI / 4)), step = 0.27, top = kinds.length * step + 0.1;
+  for (let k = 0; k < 7; k++) {
+    const a = k * Math.PI * 2 / 7;
+    b.put("blob", t, Math.cos(a) * 0.26, 0.04, Math.sin(a) * 0.26, 0.09, 0.07, 0.08, k % 2 ? "#b0b2ae" : "#969b9b");
+  }
+  b.put("cyl", t, 0, 0, 0, 0.17, top, 0.17, POST);
+  kinds.forEach((kind, k) => {
+    const { skin, top: hat } = FACE[kind] ?? { skin: "#d9a566", top: "#e8604f" }, y = 0.22 + k * step;
+    b.put("cyl", t, 0, y - 0.1, 0, 0.19, 0.21, 0.19, skin);
+    b.put("cyl", t, 0, y + 0.105, 0, 0.205, 0.035, 0.205, hat);
+    for (const s of [-1, 1]) {
+      b.put("sphere", t, s * 0.075, y + 0.035, 0.17, 0.042, 0.042, 0.03, "#fffaf0");
+      b.put("blob", t, s * 0.075, y + 0.035, 0.195, 0.018, 0.022, 0.014, "#26303c");
+      if (k % 3 === 1) b.put("box", t, s * 0.25, y + 0.02, 0, 0.09, 0.05, 0.025, hat);
+    }
+    b.put("box", t, 0, y - 0.045, 0.185, 0.06, k % 2 ? 0.022 : 0.012, 0.014, "#7a2f28");
+    b.put("cone", t, 0, y - 0.02, 0.19, 0.022, 0.05, 0.022, hat, turnX(Math.PI / 2));
+  });
+  b.put("cone", t, 0, top, 0, 0.19, 0.2, 0.19, "#e8604f");
+};
+var drawHens = (b, m, t) => {
+  for (let k = 0; k < 4; k++) {
+    const a = t * (0.16 + k * 0.03) + k * 1.7, peck = Math.max(0, Math.sin(t * 2.2 + k * 2)) * 0.05, h = mul(m, mul(move(0.22 + Math.cos(a) * 0.32, 0.03, 0.26 + Math.sin(a * 1.3) * 0.3), turnY(-a + k))), body = k % 2 ? "#fff6df" : "#c9764a";
+    b.put("sphere", h, 0, 0.1, 0, 0.065, 0.06, 0.085, body);
+    b.put("sphere", h, 0, 0.18 - peck, 0.075, 0.036, 0.042, 0.036, body);
+    b.put("cone", h, 0, 0.175 - peck, 0.105, 0.013, 0.035, 0.013, "#f5a83a", turnX(Math.PI / 2));
+    b.put("blob", h, 0, 0.225 - peck, 0.075, 0.01, 0.022, 0.025, "#e0493f");
+    b.put("blob", h, 0, 0.14, -0.09, 0.02, 0.05, 0.035, body);
+    for (const s of [-1, 1]) b.rod(h, [s * 0.025, 0, 0], [s * 0.025, 0.06, 0], 7e-3, "#f5a83a", false);
+  }
+};
 var drawPile = (b, m, stock) => {
   const logs = Math.min(10, Math.ceil(stock.wood / 8)), stones = Math.min(9, Math.ceil(stock.stone / 6)), rolls = Math.min(4, Math.ceil(stock.fibre / 8)), baskets = Math.min(4, Math.ceil(stock.food / 14));
   let k = 0;
@@ -879,6 +1048,17 @@ var drawPile = (b, m, stock) => {
     b.put("taper", m, x, 0, z, 0.1, 0.13, 0.1, "#d2a469");
     for (const [dx, dz] of [[-0.03, 0], [0.04, 0.02], [0, -0.04]]) b.put("blob", m, x + dx, 0.14, z + dz, 0.04, 0.04, 0.04, i % 2 ? "#8fd268" : "#f0803c");
   }
+};
+var drawCrates = (b, m, cargo) => {
+  const n = Math.min(14, Math.ceil(cargo / 6)), at2 = [[-0.5, 0, 0.1], [-0.15, 0, 0.3], [0.22, 0, 0.12], [-0.34, 1, 0.2], [0.58, 0, 0.34], [0.04, 1, 0.22], [-0.8, 0, 0.36], [0.4, 1, 0.24], [-0.14, 2, 0.21], [0.9, 0, 0.1], [-0.66, 1, 0.24], [-0.4, 0, 0.62], [0.3, 0, 0.62], [0.74, 1, 0.22]];
+  at2.slice(0, n).forEach(([x, high, z], k) => {
+    const c2 = mul(m, mul(move(x, 0.13 + high * 0.27, z), turnY(hash(12, k) * 0.7 - 0.35))), wood = k % 3 ? PALE : "#c99a63";
+    b.put("box", c2, 0, 0, 0, 0.15, 0.13, 0.13, wood);
+    for (const s of [-1, 1]) {
+      b.put("box", c2, 0, s * 0.105, 0, 0.158, 0.022, 0.138, PLANK);
+      b.put("box", c2, s * 0.13, 0, 0, 0.022, 0.13, 0.138, PLANK);
+    }
+  });
 };
 var drawFire = (b, at2, size, t) => {
   const m = move(...at2), count = size > 0.5 ? 16 : 7;
@@ -970,14 +1150,15 @@ var makeCamera = (target, distance, height, yaw, island) => {
 };
 
 // viewer/effects.ts
-var addEffects = (p, { buildings, relief, time, dark, wind, calm, camp }) => {
+var addEffects = (p, { buildings, relief, time, dark, wind, calm, camp, busy }) => {
   const grey = 0.92 - dark * 0.62;
   for (const b of buildings) {
     const y = relief.at(b.x, b.y), chimney = b.kind === "workshop";
     if (b.kind === "fire" || chimney) {
       const x = b.x + (chimney ? 0.42 : 0), z = b.y - (chimney ? 0.2 : 0), base = y + (chimney ? 1.55 : 0.95);
-      for (let k = 0; k < 9; k++) {
-        const f = (time * 0.13 + k / 9) % 1;
+      const puffs = chimney && busy ? 20 : 9;
+      for (let k = 0; k < puffs; k++) {
+        const f = (time * 0.13 + k / puffs) % 1;
         p.add(x + f * f * (0.5 + wind * 2.2) + Math.sin(f * 7 + k) * 0.05, base + f * (1.7 - wind * 0.6), z + Math.cos(f * 5 + k * 2) * 0.06, 0.07 + f * 0.26, [grey, grey, grey * 1.02, 0], Math.min(1, f * 6) * (1 - f) * 0.42, 1);
       }
     }
@@ -1016,21 +1197,22 @@ var listen = (onReady, clock = () => performance.now()) => {
   };
   const source = new EventSource("/pasos");
   source.onmessage = (e) => {
-    const { every: next, world } = JSON.parse(e.data);
+    const { every: next, world, desk } = JSON.parse(e.data);
     if (!feed) {
       if (!world.people) return;
       last = world.minute - 1;
       came = clock();
       every = next;
-      feed = { world, online: true, minute: () => last + (feed.world.minute - last) * part(), at: where };
+      feed = { world, desk: desk ?? { busy: 0, waiting: 0, news: "" }, online: true, minute: () => last + (feed.world.minute - last) * part(), at: where };
       onReady(feed);
       return;
     }
-    if (world.seed !== void 0 && world.seed !== feed.world.seed) return location.reload();
+    if (world.seed !== void 0 && (world.seed !== feed.world.seed || world.mode !== feed.world.mode)) return location.reload();
     before = new Map(feed.world.people.map((p, i) => [p.id, where(i)]));
     last = Math.max(feed.minute(), world.minute - 3);
     if (last > world.minute) last = world.minute;
     Object.assign(feed.world, world);
+    if (desk) feed.desk = desk;
     feed.online = true;
     came = clock();
     every = next;
@@ -1040,25 +1222,45 @@ var listen = (onReady, clock = () => performance.now()) => {
   };
 };
 
-// engine/camp.ts
-var PLANS = [
-  { kind: "fire", cost: { wood: 6, stone: 6 }, hours: 4, name: "la hoguera" },
-  { kind: "shelter", cost: { wood: 16, fibre: 16 }, hours: 20, name: "el refugio de hojas" },
-  { kind: "store", cost: { wood: 45, stone: 12 }, hours: 60, name: "el almac\xE9n" },
-  { kind: "well", cost: { wood: 12, stone: 50 }, hours: 70, name: "el pozo" },
-  { kind: "garden", cost: { wood: 24, fibre: 10 }, hours: 45, name: "el huerto" },
-  { kind: "cabin", cost: { wood: 80, stone: 30, fibre: 20 }, hours: 170, name: "la caba\xF1a" },
-  { kind: "rack", cost: { wood: 20, fibre: 12 }, hours: 25, name: "el secadero" },
-  { kind: "torch", cost: { wood: 8, fibre: 6 }, hours: 8, name: "una antorcha" },
-  { kind: "torch", cost: { wood: 8, fibre: 6 }, hours: 8, name: "otra antorcha" },
-  { kind: "torch", cost: { wood: 8, fibre: 6 }, hours: 8, name: "la \xFAltima antorcha" },
-  { kind: "workshop", cost: { wood: 100, stone: 60 }, hours: 210, name: "el taller" },
-  { kind: "infirmary", cost: { wood: 80, stone: 30, fibre: 30 }, hours: 200, name: "la enfermer\xEDa" },
-  { kind: "boat", cost: { wood: 90, fibre: 30 }, hours: 200, name: "la barca" },
-  { kind: "signal", cost: { stone: 40 }, hours: 30, name: "la se\xF1al de socorro" },
-  { kind: "lighthouse", cost: { wood: 80, stone: 140 }, hours: 420, name: "el faro" }
+// engine/works.ts
+var work = (id, kind, level, name, hours, cost, words) => ({ id, kind, level, name, hours, cost, words });
+var BASE = ["fire", "shelter", "store", "well", "garden", "cabin"];
+var WORKS = [
+  work("fire", "fire", 1, "la hoguera", 4, { wood: 6, stone: 6 }, /hoguera/),
+  work("shelter", "shelter", 1, "el refugio de hojas", 20, { wood: 16, fibre: 16 }, /refugio/),
+  work("store", "store", 1, "el almac\xE9n", 60, { wood: 45, stone: 12 }, /almacen/),
+  work("well", "well", 1, "el pozo", 70, { wood: 12, stone: 50 }, /pozo/),
+  work("garden", "garden", 1, "el huerto", 45, { wood: 24, fibre: 10 }, /huerto/),
+  work("cabin", "cabin", 1, "la caba\xF1a", 170, { wood: 80, stone: 30, fibre: 20 }, /cabana/),
+  work("rack", "rack", 1, "el secadero", 25, { wood: 20, fibre: 12 }, /secadero|secar/),
+  work("torch", "torch", 1, "las antorchas", 8, { wood: 8, fibre: 6 }, /antorcha/),
+  work("workshop", "workshop", 1, "el taller", 210, { wood: 100, stone: 60 }, /taller/),
+  work("infirmary", "infirmary", 1, "la enfermer\xEDa", 200, { wood: 80, stone: 30, fibre: 30 }, /enfermeria|hospital/),
+  work("boat", "boat", 1, "la barca", 200, { wood: 90, fibre: 30 }, /barca|bote/),
+  work("signal", "signal", 1, "la se\xF1al de socorro", 30, { stone: 40 }, /senal|socorro/),
+  work("lighthouse", "lighthouse", 1, "el faro", 420, { wood: 80, stone: 140 }, /faro/),
+  work("pier", "pier", 1, "el muelle", 200, { wood: 70, fibre: 10 }, /muelle|embarcadero/),
+  work("pen", "pen", 1, "el corral", 240, { wood: 60, fibre: 25 }, /corral|gallin/),
+  work("school", "school", 1, "la escuela", 300, { wood: 80, stone: 20, fibre: 20 }, /escuela|colegio/),
+  work("house", "house", 1, "una casa", 270, { wood: 60, stone: 20, fibre: 15 }, /\bcasas?\b/),
+  work("shelter2", "shelter", 2, "la casa larga", 260, { wood: 60, fibre: 40 }, /casa larga|refugio/),
+  work("store2", "store", 2, "el granero", 270, { wood: 70, stone: 50 }, /granero|almacen/),
+  work("well2", "well", 2, "el lavadero", 200, { wood: 20, stone: 60 }, /lavadero|pozo/),
+  work("garden2", "garden", 2, "la acequia del huerto", 190, { wood: 30, stone: 40 }, /acequia|huerto/),
+  work("cabin2", "cabin", 2, "la caba\xF1a de piedra", 400, { wood: 50, stone: 110 }, /cabana/),
+  work("workshop2", "workshop", 2, "la herrer\xEDa", 370, { wood: 60, stone: 90 }, /herreria|taller/),
+  work("infirmary2", "infirmary", 2, "la botica", 300, { wood: 50, stone: 30, fibre: 30 }, /botica|enfermeria|farmacia/),
+  work("totem", "totem", 1, "el t\xF3tem", 90, { wood: 14 }, /totem|figura/)
 ];
-var planOf = (w, b) => PLANS[Math.max(0, w.buildings.indexOf(b))] ?? PLANS[0];
+var BY_ID = new Map(WORKS.map((o) => [o.id, o]));
+var workIn = (b) => {
+  const level = b.kind === "totem" ? 1 : b.done < 1 && !b.damaged ? b.level + 1 : Math.max(1, b.level);
+  return WORKS.find((o) => o.kind === b.kind && o.level === level) ?? WORKS.find((o) => o.kind === b.kind);
+};
+var bySea = (w, b) => w.mode === "work" && !b.damaged && !(BASE.includes(b.kind) && b.level === 0);
+
+// engine/camp.ts
+var planOf = workIn;
 var missing = (b) => Object.values(b.needs).reduce((a, n) => a + n, 0);
 
 // engine/talk.ts
@@ -1199,7 +1401,7 @@ var DOING = {
 var explain = (w, p) => {
   const t = p.task;
   if (!t) return { doing: "Piensa qu\xE9 hacer", why: "" };
-  const b = t.job === "build" || t.job === "haul" || t.job === "deliver" ? w.buildings[t.target ?? -1] : void 0, name = b ? planOf(w, b).name : "";
+  const b = t.job === "build" || t.job === "haul" || t.job === "deliver" ? w.buildings[t.target ?? -1] : void 0, name = b ? planOf(b).name : "";
   const doing = p.sick && t.job === "sleep" ? "Guarda cama" : b ? t.job === "build" ? `${b.damaged ? "Arregla" : "Construye"} ${name}` : `${DOING[t.job]} para ${name}` : t.job === "nurse" ? `Cuida a ${w.people[t.target ?? -1]?.name ?? "alguien"}` : DOING[t.job];
   const food = `queda comida para ${daysOfFood(w)}`, WHY = {
     chop: `quedan ${Math.floor(w.stock.wood)} de madera`,
@@ -1224,7 +1426,7 @@ var explain = (w, p) => {
     rest: "ha acabado el d\xEDa",
     shelter: "espera a que mejore el tiempo"
   };
-  return { doing, why: b && missing(b) > 0 && t.job !== "build" ? "falta material en la obra" : b ? b.damaged ? "est\xE1 roto" : "es lo que m\xE1s falta hace" : WHY[t.job] ?? "" };
+  return { doing, why: b && missing(b) > 0 && t.job !== "build" ? bySea(w, b) && w.cargo < 1 ? "faltan cajas para la obra" : "falta material en la obra" : b ? b.damaged ? "est\xE1 roto" : "es lo que m\xE1s falta hace" : WHY[t.job] ?? "" };
 };
 var daysOfFood = (w) => {
   const d = Math.floor((w.stock.food + w.pot) / Math.max(1, w.people.length) / 2);
@@ -1270,23 +1472,58 @@ var makePanel = (root, on) => {
   now.append(day, rest, stock);
   lost.hidden = true;
   news.setAttribute("role", "status");
-  const button = (label, title, act) => {
-    const b = el("button", "", label);
-    b.title = title;
-    b.setAttribute("aria-label", title);
+  const button = (label2, title2, act) => {
+    const b = el("button", "", label2);
+    b.title = title2;
+    b.setAttribute("aria-label", title2);
     b.onclick = act;
     return b;
   };
   const hide = button("Aa", "", () => toggle()), toggle = () => {
-    const bare = document.body.classList.toggle("bare"), title = `${bare ? "Mostrar" : "Esconder"} los textos (tecla H)`;
-    hide.title = title;
-    hide.setAttribute("aria-label", title);
+    const bare = document.body.classList.toggle("bare"), title2 = `${bare ? "Mostrar" : "Esconder"} los textos (tecla H)`;
+    hide.title = title2;
+    hide.setAttribute("aria-label", title2);
     hide.classList.toggle("on", bare);
   };
   hide.title = "Esconder los textos (tecla H)";
   hide.setAttribute("aria-label", hide.title);
   hide.className = "keep";
+  const bell = el("div", "bell"), report = el("section", "report"), gist = el("p", ""), title = document.title, since = Date.now();
+  bell.hidden = report.hidden = true;
+  bell.setAttribute("role", "alert");
+  report.setAttribute("role", "status");
+  report.append(gist, button("\xD7", "Cerrar el resumen", () => {
+    report.hidden = true;
+    closed = gist.textContent;
+  }));
+  let loud = localStorage.getItem("campana") === "s\xED", ringing = false, closed = null, audio = null;
+  const ring = () => {
+    audio ??= new AudioContext();
+    void audio.resume();
+    for (const [at2, high] of [[0, 1], [0.35, 1]]) for (const [k, loudness] of [[1, 0.16], [2.76, 0.07], [5.4, 0.03]]) {
+      const o = audio.createOscillator(), g = audio.createGain(), from = audio.currentTime + at2;
+      o.frequency.value = 660 * k * high;
+      g.gain.setValueAtTime(loudness, from);
+      g.gain.exponentialRampToValueAtTime(1e-4, from + 1.6 / Math.sqrt(k));
+      o.connect(g).connect(audio.destination);
+      o.start(from);
+      o.stop(from + 1.7);
+    }
+  };
+  const sound = button("", "", () => {
+    loud = !loud;
+    localStorage.setItem("campana", loud ? "s\xED" : "no");
+    label();
+    if (loud) ring();
+  }), label = () => {
+    const t = loud ? "Quitar el sonido de la campana" : "Que suene la campana cuando Claude espera";
+    sound.textContent = loud ? "\u{1F514}" : "\u{1F515}";
+    sound.title = t;
+    sound.setAttribute("aria-label", t);
+  };
+  label();
   tools.append(
+    sound,
     button("\u2212", "Alejar", () => on.zoom(-1)),
     button("+", "Acercar", () => on.zoom(1)),
     button("\u25CE", "C\xE1mara autom\xE1tica", () => on.follow()),
@@ -1379,7 +1616,7 @@ var makePanel = (root, on) => {
     const a = w.village.advice;
     drop.hidden = !a;
     set(answer, a?.reply ? `\xAB${a.text}\xBB \u2014 ${a.by}: \xAB${a.reply}\xBB` : !a ? trouble2 : `\xAB${a.text}\xBB \u2014 ${trouble2 || (chiefOf(w) ? `${chiefOf(w).name} ${chiefOf(w).sick ? "no se encuentra bien. Lo leer\xE1 al curarse." : "a\xFAn no lo ha le\xEDdo."}` : "Lo leer\xE1 quien salga elegido.")}`);
-    const v = w.village, chief = chiefOf(w), today = momentAt(w.minute).day, key = [today, chief?.id, v.order?.day, v.rules.length, v.rules.at(-1)?.minute, v.council?.day, v.council?.turn, v.council?.open, ...w.people.map((p) => `${p.id}${p.plan?.focus}${p.plan?.obeys}`)].join();
+    const v = w.village, chief = chiefOf(w), today = momentAt(w.minute).day, key = [today, chief?.id, v.order?.day, v.rules.length, v.rules.at(-1)?.minute, v.council?.day, v.council?.turn, v.council?.open, v.project?.minute, v.project?.started, w.buildings.filter(inWork).map((b) => `${b.slot}${Math.floor(b.done * 20)}${missing(b) > 0}`).join("/"), ...w.people.map((p2) => `${p2.id}${p2.plan?.focus}${p2.plan?.obeys}`)].join();
     if (hall.hidden || ruled === key) return;
     ruled = key;
     const out2 = [], list = (rows) => {
@@ -1397,16 +1634,23 @@ var makePanel = (root, on) => {
       out2.push(el("h3", "", `${chief.woman ? "Jefa" : "Jefe"}: ${chief.name}`), el("p", "", `Manda desde hace ${days === 1 ? "1 d\xEDa" : `${days} d\xEDas`}, con ${v.chief.votes} de ${v.chief.of} votos. ${s > 35 ? "Le quieren mucho." : s > 12 ? "Tiene buen apoyo." : s > 0 ? "Tiene un apoyo justo." : "Le queda poco apoyo."}`));
       if (v.order) {
         out2.push(el("h3", "", `\xD3rdenes del d\xEDa ${v.order.day}`), el("p", "quote", `\xAB${v.order.text}\xBB`));
-        list(grown(w).flatMap((p) => {
-          const t = v.order.tasks.find((x) => x.who === p.id), own = p.plan;
-          return !t ? [] : [[own?.obeys === false ? "no" : "", p.name, own?.obeys === false && own.focus !== t.focus ? `${FOCUS[t.focus]}. No hace caso: ${FOCUS[own.focus].toLowerCase()}` : FOCUS[t.focus]]];
+        list(grown(w).flatMap((p2) => {
+          const t = v.order.tasks.find((x) => x.who === p2.id), own = p2.plan;
+          return !t ? [] : [[own?.obeys === false ? "no" : "", p2.name, own?.obeys === false && own.focus !== t.focus ? `${FOCUS[t.focus]}. No hace caso: ${FOCUS[own.focus].toLowerCase()}` : FOCUS[t.focus]]];
         }));
       }
+    }
+    const works = w.buildings.filter(inWork), p = v.project;
+    if (works.length || p) {
+      out2.push(el("h3", "", "Obras"));
+      if (p) out2.push(el("p", "", `${p.who ? `${p.who} eligi\xF3` : "Se eligi\xF3"} ${p.name}${p.text ? `: \xAB${p.text}\xBB` : "."}`));
+      list(works.map((b) => ["", `${Math.floor(b.done * 100)} %`, `${planOf(b).name.replace(/^./, (c2) => c2.toUpperCase())}${b.damaged ? ", por un destrozo" : ""}${missing(b) > 0 ? bySea(w, b) && w.cargo < 1 ? ". Esperando cajas: llegan cuando trabajas con Claude Code" : ". Falta material" : ""}`]));
+      if (p && !p.started) out2.push(el("p", "", "Empieza cuando acabe lo que hay entre manos."));
     }
     const heard = v.council?.voices.filter((x) => x.by && (!v.council.open || v.council.voices.indexOf(x) < v.council.turn)) ?? [];
     if (heard.length) {
       out2.push(el("h3", "", `Consejo del d\xEDa ${v.council.day}`));
-      list(heard.map((x) => ["", w.people.find((p) => p.id === x.who)?.name ?? "\u2014", `Por ${ROLE[x.role]}, ${x.hands ? `quiere ${x.hands === 1 ? "una persona" : `${x.hands} personas`}` : "no pide a nadie"}: \xAB${x.text}\xBB`]));
+      list(heard.map((x) => ["", w.people.find((p2) => p2.id === x.who)?.name ?? "\u2014", `Por ${ROLE[x.role]}, ${x.hands ? `quiere ${x.hands === 1 ? "una persona" : `${x.hands} personas`}` : "no pide a nadie"}: \xAB${x.text}\xBB`]));
     }
     out2.push(el("h3", "", "Cuaderno de los jefes"));
     if (v.rules.length) list(v.rules.toReversed().map((r) => ["", `D\xEDa ${momentAt(r.minute).day}`, `${r.text} \u2014 ${r.by}`]));
@@ -1433,9 +1677,20 @@ var makePanel = (root, on) => {
       return [[el("h3", "", `Grupo ${Math.max(1, first2 + i + 1)}`), lines]];
     }).reverse().flat());
   };
-  root.append(now, tools, talk, news, tale, card, diary, hall, lost);
+  root.append(bell, report, now, tools, talk, news, tale, card, diary, hall, lost);
   const alive = /* @__PURE__ */ new Map();
   return {
+    desk(d, online) {
+      const n = online ? d.waiting : 0, text = n > 1 ? `${n} sesiones de Claude te esperan` : "Claude te espera";
+      if (n && !ringing && loud) ring();
+      ringing = n > 0;
+      bell.hidden = !n;
+      if (n) set(bell, `\u{1F514} ${text}`);
+      const head2 = n ? `\u{1F514} ${text}` : title;
+      if (document.title !== head2) document.title = head2;
+      if (d.news) set(gist, d.news);
+      report.hidden = !gist.textContent || closed === gist.textContent || Date.now() - since > 6e4;
+    },
     show(m, w, world, online) {
       read(world);
       govern(world);
@@ -1443,7 +1698,7 @@ var makePanel = (root, on) => {
       const h = Math.floor(m.hour), min = Math.floor((m.hour - h) * 6) * 10;
       set(day, `D\xEDa ${m.day}`);
       set(rest, `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")} \xB7 ${SEASON[m.season]} \xB7 ${w === "rain" && m.season === "winter" ? "Nieve" : SKY[w]}`);
-      set(stock, n ? `${n === 1 ? "1 persona" : `${n} personas`} \xB7 Comida para ${daysOfFood(world)} \xB7 Agua ${Math.floor(world.stock.water)}` : "La isla est\xE1 vac\xEDa");
+      set(stock, n ? `${n === 1 ? "1 persona" : `${n} personas`} \xB7 Comida para ${daysOfFood(world)} \xB7 Agua ${Math.floor(world.stock.water)}${world.mode === "work" ? ` \xB7 Cajas ${Math.floor(world.cargo)}` : ""}` : "La isla est\xE1 vac\xEDa");
       const last = world.news.at(-1);
       set(news, !n ? "No queda nadie. La selva vuelve a cubrir el campamento." : last && world.minute - last.minute < 720 && tale.hidden ? `D\xEDa ${momentAt(last.minute).day}. ${last.text}` : "");
       lost.hidden = online;
@@ -1648,7 +1903,11 @@ var drawPerson = (b, l, place, heading, pose) => {
     b.rod(m, elbow, hand, 0.043, top);
     b.put("sphere", m, ...hand, 0.056, 0.056, 0.056, skin);
   };
-  if (act === "carry") {
+  if (pose.wave) {
+    const w = Math.sin(t * 9) * 0.14;
+    arm(-1, [-0.24, 0.38, -0.02], [-0.22, 0.28, 0.06]);
+    arm(1, [0.3, 0.66, 0.04], [0.3 + w, 0.94, 0.06]);
+  } else if (act === "carry") {
     arm(-1, [-0.27, 0.62, 0.05], [-0.22, 1, 0.05]);
     arm(1, [0.27, 0.62, 0.05], [0.22, 1, 0.05]);
     const load = pose.load ?? "wood", goods = { food: "#f0803c", stone: "#a9ada9", fibre: "#8fd268", medicine: "#7cc45f", water: "#4bb9d6" };
@@ -2234,15 +2493,15 @@ var paintSea = (relief) => {
 
 // viewer/main.ts
 var query = new URLSearchParams(location.search);
-var choose = (key, names2) => names2[query.get(key) ?? ""] ?? null;
+var choose2 = (key, names2) => names2[query.get(key) ?? ""] ?? null;
 var number = (key) => {
   const v = query.get(key);
   return v === null || !Number.isFinite(Number(v)) ? null : Number(v);
 };
-var fixedSeason = choose("estacion", { primavera: "spring", verano: "summer", oto\u00F1o: "autumn", otono: "autumn", invierno: "winter" });
-var fixedWeather = choose("clima", { despejado: "clear", nubes: "cloudy", lluvia: "rain", tormenta: "storm", niebla: "fog" });
+var fixedSeason = choose2("estacion", { primavera: "spring", verano: "summer", oto\u00F1o: "autumn", otono: "autumn", invierno: "winter" });
+var fixedWeather = choose2("clima", { despejado: "clear", nubes: "cloudy", lluvia: "rain", tormenta: "storm", niebla: "fog" });
 var ICONS = { heart: "\u2764\uFE0F", angry: "\u{1F620}", idea: "\u{1F4A1}", food: "\u{1F372}", music: "\u{1F3B5}", fish: "\u{1F41F}", wood: "\u{1FAB5}", talk: "\u{1F4AC}", sad: "\u{1F4A7}" };
-var HOUSES2 = ["cabin", "store", "workshop", "infirmary", "shelter"];
+var HOUSES2 = ["cabin", "store", "workshop", "infirmary", "shelter", "school", "house"];
 var canvas = document.querySelector("#view");
 var run = (renderer, feed) => {
   const { world } = feed, island = makeIsland(world.seed), relief = makeRelief(island), site2 = makeSite(island);
@@ -2318,7 +2577,7 @@ var run = (renderer, feed) => {
   };
   const clear = (at2, yaw, height) => {
     const tall = [
-      ...world.buildings.filter((b) => b.done > 0.4 && (HOUSES2.includes(b.kind) || b.kind === "lighthouse")).map((b) => ({ ...site2.slots[b.slot], r: b.kind === "lighthouse" ? 0.4 : 0.95, h: b.kind === "lighthouse" ? 2.7 : 1.35 })),
+      ...world.buildings.filter((b) => (b.done > 0.4 || b.level > 0) && (HOUSES2.includes(b.kind) || b.kind === "lighthouse")).map((b) => ({ ...site2.slots[b.slot], r: b.kind === "lighthouse" ? 0.4 : 0.95, h: b.kind === "lighthouse" ? 2.7 : 1.35 })),
       ...site2.plants.filter((p) => ["tree", "fig", "palm"].includes(p.kind) && grown2(p.source) > 0.6).map((p) => ({ x: p.x, y: p.y, r: 0.55, h: 1.6 }))
     ];
     for (let d = 0.6; d < 8; d += 0.3) {
@@ -2337,11 +2596,11 @@ var run = (renderer, feed) => {
     };
     if (turn % 4 === 1) return overview;
     if (turn % 12 === 6) return whole;
-    const ending = world.buildings.findIndex((b) => b.done > 0.88 && b.done < 1), builders = world.people.filter((p) => p.task?.job === "build" && p.task.target === ending && !p.task.going);
+    const ending = world.buildings.findIndex((b) => b.done > 0.88 && b.done < 1 && !b.idle), builders = world.people.filter((p) => p.task?.job === "build" && p.task.target === ending && !p.task.going);
     return (turn % 4 === 2 ? pick(builders) ?? pick(world.people.filter((p) => p.act === "argue")) ?? pick(world.people.filter((p) => p.sick && p.act === "sleep")) : null) ?? pick(world.people.filter((p) => p.say), 8) ?? pick(world.people.filter((p) => p.act !== "sleep"), 8.5 + turn % 3) ?? overview;
   };
   renderer.sea(paintSea(relief));
-  const still = new Batch(), live = new Batch(), work = new Batch(), puffs = new Puffs(), sky = makeSky(weatherNow());
+  const still = new Batch(), live = new Batch(), work2 = new Batch(), puffs = new Puffs(), sky = makeSky(weatherNow());
   let soil = "", painted = "";
   const faces = /* @__PURE__ */ new Map(), looks = /* @__PURE__ */ new Map();
   const look = (p) => {
@@ -2364,20 +2623,22 @@ var run = (renderer, feed) => {
       renderer.ground(paintTerrain(island, relief, season2, (x, y) => site2.wear(x, y) * worn));
       soil = floor;
     }
-    const wreck = world.minute < era.landed + 10 * DAY, wild = era.number > 1 || alone, key = [season2, night, wreck, alone, world.graves.map((g) => g.minute).join("/"), ...world.buildings.map((b) => Math.floor(b.done * 25)), ...world.sources.map((_, i) => grown2(i))].join();
+    const wreck = world.minute < era.landed + 10 * DAY, wild = era.number > 1 || alone, key = [season2, night, wreck, alone, world.graves.map((g) => g.minute).join("/"), ...world.buildings.map((b) => Math.floor(b.done * 25) + b.level * 100), world.totem.map((f) => f.seen).join("/"), ...world.sources.map((_, i) => grown2(i))].join();
     if (painted !== key) {
       still.clear();
       for (const p of site2.plants) drawPlant(still, p, relief.at(p.x, p.y), season2, grown2(p.source));
       for (const b of world.buildings) {
         const s = site2.slots[b.slot], m = move(...ground(s.x, s.y));
-        work.clear();
-        drawBuilding(work, b.kind, m, night && b.done >= 1);
-        still.grow(work, b.done);
+        const raising = b.level > 0 && !b.damaged;
+        work2.clear();
+        if (b.kind === "totem") drawTotem(work2, m, world.totem.length ? world.totem.map((f) => f.kind) : ["birth"]);
+        else drawBuilding(work2, shownOf(b), m, night && (b.done >= 1 || raising));
+        still.grow(work2, raising ? 1 : b.done);
         if (wild && b.done < 0.5) for (let k = 0; k < 9; k++) {
           const a = k * 2.4 + b.slot, r = 0.35 + k % 4 * 0.22, x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r;
           drawPlant(still, { kind: k % 3 ? "fern" : "bush", x, y, variant: k % 4, phase: k, source: null }, relief.at(x, y), season2, alone ? 1 : 0.6);
         }
-        if (b.done < 1 && !alone && (HOUSES2.includes(b.kind) || b.kind === "lighthouse")) drawBuilding(still, "site", b.kind === "lighthouse" ? mul(m, scale(0.55, 1.5, 0.55)) : m, night);
+        if (b.done < 1 && !alone && !b.idle && (HOUSES2.includes(b.kind) || b.kind === "lighthouse" || raising && b.kind !== "totem")) drawBuilding(still, "site", b.kind === "lighthouse" ? mul(m, scale(0.55, 1.5, 0.55)) : m, night);
       }
       world.graves.forEach((_, i) => {
         const g = site2.graves[i];
@@ -2394,7 +2655,7 @@ var run = (renderer, feed) => {
     live.clear();
     puffs.clear();
     const lamps = [], flicker = (k) => 1 + Math.sin(clock * 11 + k * 5) * 0.05 + Math.sin(clock * 23 + k) * 0.03;
-    const standing = world.buildings.filter((b) => b.done >= 1 && (b.kind !== "fire" || world.burning)).map((b) => ({ kind: b.kind, x: site2.slots[b.slot].x, y: site2.slots[b.slot].y }));
+    const standing = world.buildings.filter((b) => b.level > 0 && !b.damaged && (b.kind !== "fire" || world.burning)).map((b) => ({ kind: b.kind, x: site2.slots[b.slot].x, y: site2.slots[b.slot].y }));
     for (const b of standing) {
       const [x, y, z] = ground(b.x, b.y);
       if (b.kind === "fire") {
@@ -2403,16 +2664,22 @@ var run = (renderer, feed) => {
       } else if (dark > 0.4 && b.kind === "torch") {
         drawFire(live, [x, y + 0.68, z], 0.42, clock + x);
         lamps.push([x, y + 0.85, z, dark * 0.75 * flicker(x)]);
-      } else if (dark > 0.4 && (b.kind === "cabin" || b.kind === "workshop")) lamps.push([x + 1.05, y + 0.45, z, dark * 0.5]);
+      } else if (dark > 0.4 && ["cabin", "workshop", "school", "house"].includes(b.kind)) lamps.push([x + 1.05, y + 0.45, z, dark * 0.5]);
     }
     const store = site2.slots.find((s) => s.kind === "store"), roofed = world.buildings.some((b) => b.kind === "store");
     drawPile(live, move(...ground(store.x + (roofed ? 1.45 : 0), store.y + (roofed ? 0.7 : 0.45))), world.stock);
-    addEffects(puffs, { buildings: standing, relief, time: clock, dark, wind: air.wind, calm: weather === "clear" || weather === "cloudy", camp });
+    if (world.cargo >= 1) {
+      const s = site2.landing[0];
+      drawCrates(live, mul(move(...ground(s.x, s.y)), turnY(Math.PI / 4)), world.cargo);
+    }
+    addEffects(puffs, { busy: feed.desk.busy > 0, buildings: standing, relief, time: clock, dark, wind: air.wind, calm: weather === "clear" || weather === "cloudy", camp });
+    const caller = feed.desk.waiting ? world.people.find((p) => !["sleep", "carry", "walk"].includes(p.act)) ?? null : null, from = camera.eye();
     world.people.forEach((p, i) => {
-      const old = faces.get(p.id) ?? p.face, off = Math.atan2(Math.sin(p.face - old), Math.cos(p.face - old)), face = old + off * Math.min(1, dt * 8), q = feed.at(i);
+      const old = faces.get(p.id) ?? p.face, q = feed.at(i), aim = p === caller ? Math.atan2(from[0] - q.x, from[2] - q.y) : p.face, off = Math.atan2(Math.sin(aim - old), Math.cos(aim - old)), face = old + off * Math.min(1, dt * 8);
       faces.set(p.id, face);
-      drawPerson(live, p.id === world.village.chief?.id ? { ...look(p), chief: true } : look(p), ground(q.x, q.y), face, { act: p.act, t: clock + i * 1.7, mood: p.mood, speaking: p.say !== null, load: p.carrying?.stock ?? null });
+      drawPerson(live, p.id === world.village.chief?.id ? { ...look(p), chief: true } : look(p), ground(q.x, q.y), face, { act: p.act, t: clock + i * 1.7, mood: p.mood, speaking: p.say !== null, load: p.carrying?.stock ?? null, wave: p === caller });
     });
+    for (const b of standing) if (b.kind === "pen" && !night) drawHens(live, move(...ground(b.x, b.y)), clock);
     animals(live, clock, night, weather === "storm");
     const scale2 = Math.min(1.5, devicePixelRatio || 1), w = Math.round(innerWidth * scale2), h = Math.round(innerHeight * scale2);
     if (canvas.width !== w || canvas.height !== h) {
@@ -2428,8 +2695,9 @@ var run = (renderer, feed) => {
       const s = onScreen(view, [x, y + high * size, z]), body = onScreen(view, [x, y + 0.45, z]);
       if (body) spots.push({ id: p.id, x: body.x * innerWidth, y: body.y * innerHeight });
       if (!s || s.x < 0 || s.x > 1 || s.y < 0 || s.y > 1.05) return;
-      const at2 = { x: s.x * innerWidth, y: Math.max(p.say ? 116 : 90, s.y * innerHeight - 8) };
-      if (p.say) bubbles.push({ key: p.id + p.say.text, name: p.id === world.village.chief?.id ? `${p.name}, ${p.woman ? "jefa" : "jefe"}` : p.name, text: p.say.text, ...at2 });
+      const at2 = { x: s.x * innerWidth, y: Math.max(p.say || p === caller ? 116 : 90, s.y * innerHeight - 8) };
+      if (p === caller) bubbles.push({ key: `${p.id} llama`, name: p.name, text: "\xA1Eh! Claude te espera.", ...at2 });
+      else if (p.say) bubbles.push({ key: p.id + p.say.text, name: p.id === world.village.chief?.id ? `${p.name}, ${p.woman ? "jefa" : "jefe"}` : p.name, text: p.say.text, ...at2 });
       else if (p.mood && camera.distance < 34) bubbles.push({ key: p.id + p.mood, text: p.mood === "sleep" ? "z" : ICONS[p.mood], ...at2 });
     });
     if (camera.distance > 30) for (const { spot, name } of world.places) {
@@ -2445,6 +2713,7 @@ var run = (renderer, feed) => {
     panel.card(world, world.people.find((p) => p.id === selected) ?? null);
     panel.bubbles(bubbles);
   };
+  setInterval(() => panel.desk(feed.desk, feed.online), 1e3);
   const FRAME = 1e3 / 30, cost = [];
   let last = 0, frames = 0;
   const tick = (time) => {

@@ -2,7 +2,9 @@ import { bond, remember, warm } from './bonds.ts';
 import type { Trait } from './cast.ts';
 import { DAY, reading } from './clock.ts';
 import type { Moment } from './clock.ts';
-import { FOCUSES, ageOf, grown, roll, tell, write } from './world.ts';
+import type { Site } from './site.ts';
+import { choose, chooseByCode } from './works.ts';
+import { FOCUSES, ageOf, grown, inWork, roll, tell, write } from './world.ts';
 import type { Focus, Line, Order, Person, Role, Rule, Skill, Voice, World } from './world.ts';
 
 /** Lo más larga que puede ser una frase. */
@@ -73,7 +75,7 @@ export const officers = (w: World): { role: Role; who: Person }[] => {
 };
 /** Las manos que hacen falta en cada oficio, según el código. */
 const wanted = (w: World): Record<Role, number> => {
-  const n = grown(w).filter(p => !p.sick).length, full = plenty(w), works = w.buildings.filter(b => b.done < 1).length, ill = w.people.filter(p => p.sick).length;
+  const n = grown(w).filter(p => !p.sick).length, full = plenty(w), works = w.buildings.filter(inWork).length, ill = w.people.filter(p => p.sick).length;
   return { food: Math.ceil(n * (full < 3 ? 0.6 : full < 7 ? 0.45 : full < 14 ? 0.3 : 0.15)), build: works ? Math.ceil(n * (full < 3 ? 0.2 : 0.35)) : 0, care: ill ? Math.min(2, ill) : 0 };
 };
 const ASK: Record<Role, { few: string[]; some: string[] }> = {
@@ -111,7 +113,7 @@ const HEAD: Record<Focus, string[]> = {
   care: ['Primero, la gente.', 'Nadie se queda sin cuidados.', 'Vamos a cuidarnos.'], explore: ['Hay tiempo para mirar más allá.', 'A ver qué nos da la isla.', 'Vamos bien. Toca curiosear.'], rest: ['Nos hemos ganado un respiro.', 'Dos días tranquilos.', 'Hoy, sin prisas.'],
 };
 const wishOf = (w: World, p: Person): Focus => {
-  const poor = w.stock.food < w.people.length * 3, ill = w.people.some(q => q.sick), works = w.buildings.some(b => b.done < 1), wish = WISH[p.traits[Math.floor(roll(w) * 3)]!];
+  const poor = w.stock.food < w.people.length * 3, ill = w.people.some(q => q.sick), works = w.buildings.some(inWork), wish = WISH[p.traits[Math.floor(roll(w) * 3)]!];
   return p.sick ? 'rest' : poor && roll(w) < 0.6 ? 'food' : wish === 'care' && !ill && roll(w) < 0.6 ? 'food' : wish === 'build' && !works ? 'gather' : wish === 'food' && w.stock.food > 100 ? 'gather' : wish;
 };
 
@@ -132,15 +134,19 @@ const letter = (w: World, day: number, clock: number, ready: boolean): void => {
   else if (ready && clock >= 7 * 60 && clock < 20 * 60 && a.tries < TRIES && w.minute >= a.until) { st.planning = day; a.tries++; a.until = w.minute + 150; }
 };
 
-export interface Given { /** Lo que contesta al mensaje. */ reply?: string; text: string; tasks: { who: string; focus: Focus; text: string }[]; rule?: string }
+export interface Given { /** Lo que contesta al mensaje. */ reply?: string; text: string; tasks: { who: string; focus: Focus; text: string }[]; rule?: string; /** La próxima obra, y por qué. */ work?: { id: string; text: string } }
+/** Obras terminadas, contando las mejoras y las figuras. */
+export const finished = (w: World): number => w.buildings.reduce((n, b) => n + b.level, 0);
 /** Fija las órdenes. Devuelve falso, sin tocar nada, si no se están preparando ese día o algo no cuadra. */
-export const ordered = (w: World, day: number, o: Given, by: 'ai' | 'code' = 'ai'): boolean => {
+export const ordered = (w: World, day: number, o: Given, by: 'ai' | 'code' = 'ai', site?: Site): boolean => {
   const v = w.village, chief = chiefOf(w), seen = new Set(o.tasks.map(t => t.who));
   if (!chief || w.story.planning !== day || !o.tasks.length || seen.size !== o.tasks.length || !fit(o.text) || (o.rule && !fit(o.rule)) || !o.tasks.every(t => byId(w, t.who) && FOCUSES.includes(t.focus) && fit(t.text))) return false;
   if (o.rule && !v.rules.some(r => r.text === o.rule)) { v.rules.push({ minute: w.minute, by: chief.name, text: o.rule }); if (v.rules.length > RULES) v.rules.shift(); }
   v.order = { day, by, text: o.text, told: false, tasks: o.tasks.map(t => ({ ...t, told: false })) };
-  v.before = { minute: w.minute, food: Math.floor(w.stock.food), wood: Math.floor(w.stock.wood), built: w.buildings.filter(b => b.done >= 1).length, sick: w.people.filter(p => p.sick).length, refused: [] };
+  v.before = { minute: w.minute, food: Math.floor(w.stock.food), wood: Math.floor(w.stock.wood), built: finished(w), sick: w.people.filter(p => p.sick).length, refused: [] };
   v.next = day + ORDER; w.story.planning = null;
+  // Una obra que no vale no estropea lo demás: al amanecer la elige el código.
+  if (o.work && site && fit(o.work.text)) choose(w, site, o.work.id, o.work.text, chief.name, by);
   const a = v.advice, late = w.minute % DAY > PLAN.close;
   // Fuera de la madrugada las órdenes valen desde ya.
   if (late) morning(w);
@@ -187,7 +193,7 @@ const morning = (w: World): void => {
 };
 
 /** Un minuto de la aldea: votos, consejo, órdenes y lo que se dice por la mañana. */
-export const village = (w: World, now: Moment, call: (p: Person, k: number) => void): void => {
+export const village = (w: World, site: Site, now: Moment, call: (p: Person, k: number) => void): void => {
   const v = w.village, st = w.story, clock = w.minute % DAY, up = (p: Person | null): p is Person => !!p && !p.sick && p.act !== 'sleep';
   if (!grown(w).length) { st.planning = null; v.council = null; return; }
   if (v.chief && !chiefOf(w)) { v.chief = null; v.order = null; }
@@ -198,7 +204,7 @@ export const village = (w: World, now: Moment, call: (p: Person, k: number) => v
   }
   if (clock === PLAN.open && chief && now.day >= v.next) st.planning = now.day;
   if (st.planning !== null && (!chief || st.planning !== now.day)) st.planning = null;
-  if (clock === PLAN.close) { if (st.planning !== null) orderByCode(w, now.day); st.planning = null; morning(w); }
+  if (clock === PLAN.close) { if (st.planning !== null) orderByCode(w, now.day); st.planning = null; if (!v.chief || v.order?.day === now.day) chooseByCode(w, site, chiefOf(w)?.name ?? ''); morning(w); }
   letter(w, now.day, clock, up(chief) && !w.dilemma && !v.council?.open);
 
   const c = v.council;
@@ -230,6 +236,7 @@ export const village = (w: World, now: Moment, call: (p: Person, k: number) => v
   if (!w.dilemma && !st.reply && w.minute % 7 === 0 && clock >= 7 * 60 && clock < (v.advice?.reply && v.order?.day === now.day ? 20 : 15) * 60 && !w.people.some(p => p.say)) {
     const o = v.order;
     if (o && !o.told && up(chief) && now.day < o.day + ORDER) { o.told = true; once(w, { who: chief.id, text: o.text }); return; }
+    if (v.project && !v.project.told && up(chief)) { v.project.told = true; once(w, { who: chief.id, text: v.project.text }); return; }
     const p = w.people.find(q => q.plan && !q.plan.told && q.act !== 'sleep' && !q.sick && q.task && !['eat', 'drink'].includes(q.task.job));
     if (!p) return;
     const task = o?.tasks.find(t => t.who === p.id && !t.told);

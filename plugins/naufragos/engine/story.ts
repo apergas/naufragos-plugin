@@ -2,7 +2,7 @@ import { bond, remember, warm } from './bonds.ts';
 import type { Trait } from './cast.ts';
 import { DAY, reading } from './clock.ts';
 import type { Moment } from './clock.ts';
-import { WORN, planOf } from './camp.ts';
+import { damage } from './camp.ts';
 import { fit, speak } from './village.ts';
 import { DILEMMAS, PLACES, spotOf } from './dilemmas.ts';
 import type { Dilemma, Effects, Option, View } from './dilemmas.ts';
@@ -89,8 +89,8 @@ const apply = (w: World, fx: Effects, cast: Person[], extra: string): void => {
   keep(a, fx.ma, b); keep(b, fx.mb, a); keep(c, fx.mc, a);
   if (fx.mall) for (const p of w.people) if (ageOf(w, p) >= 4 && !(p === a && fx.mall[0].includes('{a}')) && !(p === b && fx.mall[0].includes('{b}'))) keep(p, fx.mall, undefined);
   if (fx.harm) {
-    const able = w.buildings.filter(x => x.done >= 1 && x.kind !== 'fire' && x.kind !== 'well'), hit = able[Math.floor(roll(w) * able.length)];
-    if (hit) { hit.done = WORN; hit.damaged = true; for (const [k, n] of Object.entries(planOf(w, hit).cost)) hit.needs[k as Stock] = Math.ceil(n * 0.25); }
+    const able = w.buildings.filter(x => x.done >= 1 && x.kind !== 'fire' && x.kind !== 'well' && x.kind !== 'totem'), hit = able[Math.floor(roll(w) * able.length)];
+    if (hit) damage(hit);
   }
   if (fx.known && b) b.known = true;
   if (fx.leave && b) w.story.leaving = { ids: fx.leave === 'all' ? w.people.map(p => p.id) : family(w, b), at: w.minute + 3 * 60 };

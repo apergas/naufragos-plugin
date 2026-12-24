@@ -1,23 +1,26 @@
 import type { Moment } from './clock.ts';
 import { CREW, LOAD, WORK, amountOf } from './jobs.ts';
-import { NIGHT, active, guardOf, missing, nextPlan, reachable } from './camp.ts';
+import { NIGHT, active, guardOf, missing, nextCost, reachable } from './camp.ts';
 import { YIELD, fuel } from './nature.ts';
 import type { Site } from './site.ts';
 import type { Point } from './island.ts';
 import type { Weather } from './weather.ts';
-import { STOCKS, ageOf, built, roll, room } from './world.ts';
+import { STOCKS, ageOf, built, roll, room, usable } from './world.ts';
 import { bond } from './bonds.ts';
+import { bySea, fromCrates } from './works.ts';
 import type { Focus, Job, Person, Stock, Task, World } from './world.ts';
 
 /** Días de comida que se quieren guardar. En otoño se llena la despensa para el invierno. */
 const LARDER = { spring: 3, summer: 4, autumn: 8, winter: 5 };
+/** En la isla del trabajo pueden pasar años sin barca, secadero ni corral. Como hay menos obras, sobra tiempo para guardar más. */
+const DEEP = { spring: 5, summer: 8, autumn: 16, winter: 12 };
 
 /** Cuánto se quiere tener de cada cosa. */
 export const goals = (w: World, now: Moment): Record<Stock, number> => {
-  const n = w.people.length, cap = room(w), need = (k: Stock): number => active(w).reduce((a, b) => a + (b.needs[k] ?? 0), 0) + (nextPlan(w)?.cost[k] ?? 0);
+  const n = w.people.length, cap = room(w), next = nextCost(w), need = (k: Stock): number => active(w).reduce((a, b) => a + (bySea(w, b) ? 0 : b.needs[k] ?? 0), 0) + (next[k] ?? 0);
   const fire = built(w, 'fire') ? fuel(now.season) * 2.5 : 4;
   return {
-    food: Math.min(cap, n * 2 * LARDER[now.season]), water: Math.min(cap, n * 7), wood: Math.min(cap, fire + need('wood')),
+    food: Math.min(cap, n * 2 * (w.mode === 'work' ? DEEP : LARDER)[now.season]), water: Math.min(cap, n * 7), wood: Math.min(cap, fire + need('wood')),
     stone: Math.min(cap, 6 + need('stone')), fibre: Math.min(cap, 6 + need('fibre')), medicine: Math.min(cap, 8),
   };
 };
@@ -94,7 +97,7 @@ export const decide = (w: World, site: Site, p: Person, now: Moment, weather: We
     const worth = stock === 'food' ? hungry * (0.6 + amountOf(w, job) / WORK[job].minutes * 6) : 1;
     offer(job, WEIGHT[stock] * (0.35 + short) * worth, () => make(job, s.stand, i, s));
   }
-  const garden = w.buildings.findIndex(b => b.kind === 'garden' && b.done >= 1);
+  const garden = w.buildings.findIndex(b => b.kind === 'garden' && usable(b));
   if (garden >= 0 && now.season !== 'winter' && doing('farm') < 2 && lack('food') > 0) offer('farm', WEIGHT.food * (0.35 + lack('food')) * hungry * 0.95, () => { const s = site.slots[w.buildings[garden]!.slot]!; return make('farm', pick(w, s.stands, doing('farm')), garden, s); });
   if (lack('water') > 0) offer('water', WEIGHT.water * (0.2 + lack('water')), () => {
     const well = site.slots.find(s => s.kind === 'well')!;
@@ -109,8 +112,9 @@ export const decide = (w: World, site: Site, p: Person, now: Moment, weather: We
   w.buildings.forEach((b, i) => {
     if (!works.includes(b)) return;
     const s = site.slots[b.slot]!, urgent = b.kind === 'fire' || b.kind === 'shelter' ? 1.5 : 1, coming = doing('haul', i) + doing('deliver', i);
-    if (missing(b) > coming * LOAD && STOCKS.some(k => (b.needs[k] ?? 0) > 0 && w.stock[k] >= Math.min(b.needs[k]!, 3) && (k !== 'wood' || w.stock.wood > (w.burning ? 5 : 0)))) offer('haul', 9 * urgent, () => make('haul', site.drop, i));
-    const top = reachable(w, b);
+    const crates = fromCrates(w, b);
+    if (missing(b) > coming * LOAD && (crates || (!bySea(w, b) && STOCKS.some(k => (b.needs[k] ?? 0) > 0 && w.stock[k] >= Math.min(b.needs[k]!, 3) && (k !== 'wood' || w.stock.wood > (w.burning ? 5 : 0)))))) offer('haul', 9 * urgent, () => make('haul', crates ? site.landing[0]! : site.drop, i));
+    const top = reachable(b);
     // Con el material a medias se espera a que haya para un buen rato de trabajo.
     if (b.done < top - (top < 1 ? 0.02 : 0) && doing('build', i) < CREW) offer('build', 7.5 * urgent, () => make('build', pick(w, s.stands, doing('build', i)), i, s));
   });

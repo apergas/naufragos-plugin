@@ -3,7 +3,8 @@ import type { Season } from './clock.ts';
 import { cover } from './camp.ts';
 import { isWet } from './nature.ts';
 import type { Weather } from './weather.ts';
-import { ageOf, built, roll, tell } from './world.ts';
+import { housed } from './works.ts';
+import { ageOf, built, improved, roll, tell } from './world.ts';
 import type { Need, Person, World } from './world.ts';
 
 /** Lo que baja o sube por minuto. */
@@ -22,7 +23,7 @@ export const live = (w: World, p: Person, index: number, season: Season, weather
   // El primer año no se separa de su cama, y lo cuidan entre todos.
   if (age < 1) { Object.assign(p.needs, { hunger: 80, thirst: 80, sleep: 20, health: 90, spirit: 80 }); return; }
   add(p, 'hunger', -RATE.hunger * (age < 14 ? 0.6 : 1) * (asleep ? 0.6 : 1) * (season === 'winter' ? 1.35 : 1)); add(p, 'thirst', -RATE.thirst * (asleep ? 0.6 : 1));
-  add(p, 'sleep', asleep ? (covered ? RATE.bed : RATE.ground) : -RATE.awake);
+  add(p, 'sleep', asleep ? (covered ? RATE.bed * (improved(w, 'shelter') ? 1.15 : 1) : RATE.ground) : -RATE.awake);
 
   const { hunger, thirst } = p.needs;
   if (hunger <= 0) add(p, 'health', -STARVE);
@@ -33,11 +34,11 @@ export const live = (w: World, p: Person, index: number, season: Season, weather
 
   // El ánimo va despacio hacia donde lo empujan las cosas.
   const goal = 58 + (w.burning ? 8 : -6) + (covered ? 6 : -10) - (wet && !asleep ? 8 : 0) - (hunger < 25 ? 22 : 0) - (thirst < 25 ? 15 : 0) - (p.needs.sleep < 20 ? 12 : 0) - (p.sick ? 15 : 0)
-    + (built(w, 'torch') ? 3 : 0) + (built(w, 'signal') ? 3 : 0) + (built(w, 'lighthouse') ? 5 : 0) + (season === 'summer' ? 4 : season === 'winter' ? -6 : 0);
+    + (built(w, 'torch') ? 3 : 0) + (built(w, 'totem') ? 2 : 0) + (improved(w, 'shelter') ? 2 : 0) + (housed(w, p) ? 5 : 0) + (built(w, 'signal') ? 3 : 0) + (built(w, 'lighthouse') ? 5 : 0) + (season === 'summer' ? 4 : season === 'winter' ? -6 : 0);
   add(p, 'spirit', (goal - p.needs.spirit) / (10 * 60));
 
   // Una vez al día, a la hora de cada uno, se tira a ver si enferma.
-  if (!p.sick && w.minute % DAY === 9 * 60 + index * 7 && w.minute > 3 * DAY && roll(w) < 0.012 * (season === 'winter' ? 2.5 : 1) * (p.needs.spirit < 40 ? 1.5 : 1)) p.needs.health = Math.min(p.needs.health, 20);
+  if (!p.sick && w.minute % DAY === 9 * 60 + index * 7 && w.minute > 3 * DAY && roll(w) < 0.012 * (improved(w, 'well') ? 0.8 : 1) * (season === 'winter' ? 2.5 : 1) * (p.needs.spirit < 40 ? 1.5 : 1)) p.needs.health = Math.min(p.needs.health, 20);
   if (!p.sick && p.needs.health < HEALTH.ill) { p.sick = true; p.task = null; p.path = []; p.carrying = null; tell(w, p.needs.hunger <= 0 ? `${p.name} no puede más de hambre y guarda cama.` : `${p.name} tiene fiebre y guarda cama.`); }
   else if (p.sick && p.needs.health >= HEALTH.well) { p.sick = false; p.task = null; p.path = []; tell(w, `${p.name} ya está bien.`); }
 };

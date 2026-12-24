@@ -15,10 +15,11 @@ export type Launch = (prompt: string, system?: string) => Promise<Reply>;
 const KEEP = ['HOME', 'PATH', 'USER', 'TMPDIR', 'LANG', 'SHELL'];
 /**
  * Solo pasan estas variables: así una clave de pago que haya en la terminal nunca llega.
+ * `NAUFRAGOS_CHIEF` marca estas sesiones para que `plugin/aviso.mjs` no las cuente como trabajo.
  * En el proyecto se usa siempre la cuenta de `~/.claude-ciudad`; con `NAUFRAGOS_ACCOUNT=own` (el plugin), la de Claude Code de cada persona.
  */
 export const cleanEnv = (env: NodeJS.ProcessEnv): Record<string, string> =>
-  ({ ...Object.fromEntries(KEEP.flatMap(k => env[k] === undefined ? [] : [[k, env[k]!]])), ...(env.NAUFRAGOS_ACCOUNT !== 'own' ? { CLAUDE_CONFIG_DIR: join(env.HOME ?? '', '.claude-ciudad') } : env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR } : {}) });
+  ({ ...Object.fromEntries(KEEP.flatMap(k => env[k] === undefined ? [] : [[k, env[k]!]])), NAUFRAGOS_CHIEF: '1', ...(env.NAUFRAGOS_ACCOUNT !== 'own' ? { CLAUDE_CONFIG_DIR: join(env.HOME ?? '', '.claude-ciudad') } : env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR } : {}) });
 
 export const SYSTEM = 'Eres el guionista de una serie tranquila y divertida sobre los náufragos de una isla. Decides como lo haría cada persona con su carácter, no lo más sensato. Las frases son cortas, naturales y en español de España, como dichas en voz alta. Respondes solo con el JSON que se te pide, sin nada más.';
 

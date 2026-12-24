@@ -1,12 +1,13 @@
 import { DAY, reading } from './clock.ts';
 import type { Moment, Season } from './clock.ts';
 import { missing, planOf } from './camp.ts';
+import { bySea } from './works.ts';
 import { isWet } from './nature.ts';
 import type { Weather } from './weather.ts';
 import { GROWN, ageOf, built, roll } from './world.ts';
 import { firstOf } from './cast.ts';
 import type { Trait } from './cast.ts';
-import type { BuildingKind, Job, Person, World } from './world.ts';
+import type { Building, BuildingKind, Job, Person, World } from './world.ts';
 
 /** Lo que alguien sabe al hablar. */
 export interface Scene { w: World; p: Person; job: Job | null; /** Ya está en el sitio, no de camino. */ there: boolean; now: Moment; weather: Weather; /** Alguien despierto a menos de tres casillas. */ mate: Person | null; sick: Person | null; /** La obra en la que trabaja. */ works: BuildingKind | null }
@@ -85,16 +86,18 @@ export const LINES = GROUPS.reduce((n, g) => n + g.lines.length, 0);
 /** Días de la isla que tarda en poder repetirse una frase. */
 export const QUIET = 3;
 
+/** Las frases de cada edificio hablan de levantarlo, no de mejorarlo. */
+const firstTime = (b: Building | undefined): BuildingKind | null => b && b.level === 0 ? b.kind : null;
 export const sceneOf = (w: World, p: Person, now: Moment, weather: Weather): Scene => ({
   w, p, now, weather, job: p.task?.job ?? null, there: p.task ? !p.task.going : false,
   mate: w.people.filter(q => q !== p && q.act !== 'sleep' && Math.hypot(q.x - p.x, q.y - p.y) < 3).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0] ?? null,
   sick: p.task?.job === 'nurse' && p.task.target !== null ? w.people[p.task.target] ?? null : w.people.find(q => q.sick && q !== p) ?? null,
-  works: p.task?.job === 'build' && p.task.target !== null ? w.buildings[p.task.target]?.kind ?? null : null,
+  works: p.task?.job === 'build' && p.task.target !== null ? firstTime(w.buildings[p.task.target]) : null,
 });
 const fill = (text: string, s: Scene): string | null => {
   let ok = true;
-  const get = (v: string | undefined): string => { if (v === undefined) ok = false; return v ?? ''; }, b = s.works && s.p.task?.target !== null ? s.w.buildings[s.p.task!.target!] : undefined;
-  const done = text.replace(/\{(\w+)\}/g, (_, k: string) => get(k === 'otro' ? s.mate?.name : k === 'enfermo' ? s.sick?.name : k === 'obra' ? b && planOf(s.w, b).name : k === 'ausente' ? s.w.graves.at(-1)?.name : k === 'pequeno' ? s.mate && ageOf(s.w, s.mate) > 13 ? (s.mate.woman ? 'pequeña' : 'pequeño') : undefined : k === 'dia' ? String(s.now.day) : undefined));
+  const get = (v: string | undefined): string => { if (v === undefined) ok = false; return v ?? ''; }, b = s.job === 'build' ? s.w.buildings[s.p.task?.target ?? -1] : undefined;
+  const done = text.replace(/\{(\w+)\}/g, (_, k: string) => get(k === 'otro' ? s.mate?.name : k === 'enfermo' ? s.sick?.name : k === 'obra' ? b && planOf(b).name : k === 'ausente' ? s.w.graves.at(-1)?.name : k === 'pequeno' ? s.mate && ageOf(s.w, s.mate) > 13 ? (s.mate.woman ? 'pequeña' : 'pequeño') : undefined : k === 'dia' ? String(s.now.day) : undefined));
   return ok ? done : null;
 };
 /** Los seis primeros tienen sus frases; los demás, las de su carácter. Los menores de 8 años, solo las de niño. */
@@ -124,12 +127,12 @@ const DOING: Record<Job, string> = {
 export const explain = (w: World, p: Person): { doing: string; why: string } => {
   const t = p.task;
   if (!t) return { doing: 'Piensa qué hacer', why: '' };
-  const b = t.job === 'build' || t.job === 'haul' || t.job === 'deliver' ? w.buildings[t.target ?? -1] : undefined, name = b ? planOf(w, b).name : '';
+  const b = t.job === 'build' || t.job === 'haul' || t.job === 'deliver' ? w.buildings[t.target ?? -1] : undefined, name = b ? planOf(b).name : '';
   const doing = p.sick && t.job === 'sleep' ? 'Guarda cama' : b ? (t.job === 'build' ? `${b.damaged ? 'Arregla' : 'Construye'} ${name}` : `${DOING[t.job]} para ${name}`) : t.job === 'nurse' ? `Cuida a ${w.people[t.target ?? -1]?.name ?? 'alguien'}` : DOING[t.job];
   const food = `queda comida para ${daysOfFood(w)}`, WHY: Partial<Record<Job, string>> = {
     chop: `quedan ${Math.floor(w.stock.wood)} de madera`, fish: food, berries: food, farm: food, mine: `quedan ${Math.floor(w.stock.stone)} de piedra`, fibre: `quedan ${Math.floor(w.stock.fibre)} de fibra`, herbs: `quedan ${Math.floor(w.stock.medicine)} medicinas`, water: `quedan ${Math.floor(w.stock.water)} de agua`,
     cook: 'la comida caliente cunde más', eat: 'tiene hambre', drink: 'tiene sed', sleep: p.sick ? 'se está recuperando' : 'necesita descansar', guard: 'esta noche le toca', nurse: 'está en cama', look: 'por si pasa un barco', mend: 'no hay nada más urgente', explore: 'no hay nada más urgente', chat: 'no hay nada más urgente', council: 'no puede esperar', rest: 'ha acabado el día', shelter: 'espera a que mejore el tiempo',
   };
-  return { doing, why: b && missing(b) > 0 && t.job !== 'build' ? 'falta material en la obra' : b ? (b.damaged ? 'está roto' : 'es lo que más falta hace') : WHY[t.job] ?? '' };
+  return { doing, why: b && missing(b) > 0 && t.job !== 'build' ? bySea(w, b) && w.cargo < 1 ? 'faltan cajas para la obra' : 'falta material en la obra' : b ? (b.damaged ? 'está roto' : 'es lo que más falta hace') : WHY[t.job] ?? '' };
 };
 export const daysOfFood = (w: World): string => { const d = Math.floor((w.stock.food + w.pot) / Math.max(1, w.people.length) / 2); return d === 0 ? 'menos de un día' : d === 1 ? '1 día' : `${d} días`; };

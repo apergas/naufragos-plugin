@@ -4,7 +4,7 @@ import type { Moment } from './clock.ts';
 import type { Weather } from './weather.ts';
 import { bond } from './bonds.ts';
 import { kin } from './life.ts';
-import { SPOTS, ageOf, built, isBirthday } from './world.ts';
+import { SPOTS, ageOf, built, isBirthday, usable } from './world.ts';
 import type { Need, Person, Skill, Spot, Stock, World } from './world.ts';
 
 type Needs = Partial<Record<Need, number>>;
@@ -72,7 +72,7 @@ export const DILEMMAS: readonly Dilemma[] = [
     o('Espantarlo a gritos', ['impulsive', 'joker', 'fearful'], ['calm'], 0, '¡Fuera de ahí! ¡Buuu!', '¡Corre, corre, corre!', 'Han echado del huerto a un jabalí.', { stock: { food: -3 }, a: { spirit: 4 }, b: { spirit: 4 }, ab: 6, ma: ['{b} y yo echamos a un jabalí a gritos.', 5] }),
     o('Cazarlo', ['proud', 'stubborn', 'bossy'], ['fearful', 'caring'], 0, 'Eso de ahí es comida.', 'Eso de ahí tiene colmillos.', '{a} ha cazado un jabalí y se ha llevado un golpe.', { stock: { food: 11 }, a: { health: -20 }, withA: 3, ma: ['Cacé un jabalí.', 8] }),
     o('Dejar que coma y se vaya', ['calm', 'caring', 'curious'], ['bossy'], 0, 'Solo tiene hambre. Como nosotros.', 'Pues se come lo nuestro.', 'Un jabalí ha comido en el huerto y se ha ido.', { stock: { food: -8 }, a: { spirit: 5 }, withA: -2 })] },
-  { kind: 'spark', tone: 'bad', grave: true, cast: v => v.w.burning && v.weather !== 'rain' && v.weather !== 'storm' && v.w.buildings.filter(b => b.done >= 1).length > 3 && v.w.stock.water >= 18 ? two(v) : null, text: 'Una chispa ha prendido un tejado. {a} tiene el agua a mano y {b} grita.', options: [
+  { kind: 'spark', tone: 'bad', grave: true, cast: v => v.w.burning && v.weather !== 'rain' && v.weather !== 'storm' && v.w.buildings.filter(usable).length > 3 && v.w.stock.water >= 18 ? two(v) : null, text: 'Una chispa ha prendido un tejado. {a} tiene el agua a mano y {b} grita.', options: [
     o('Gastar el agua que haga falta', ['prudent', 'impulsive', 'bossy'], [], 1, '¡Agua! ¡Toda la que haya!', '¡Ya casi está!', 'Han apagado un fuego con el agua de la despensa.', { stock: { water: -18 }, withA: 3, ab: 6, mall: ['Apagamos el fuego entre todos.', 5] }),
     o('Arrancar el tejado para salvar el resto', ['stubborn', 'calm'], ['fearful'], 0, '¡Abajo el tejado! ¡Tira!', '¡Con lo que costó!', 'Han arrancado un tejado para que no ardiera todo.', { harm: true, all: { spirit: -4 }, ab: 4 }),
     o('Entrar a salvar lo de dentro', ['generous', 'proud'], ['fearful', 'prudent'], 0, '¡Saco las cosas y salgo!', '¡Sal de ahí! ¡Sal ya!', '{a} ha entrado en una casa en llamas. Ha salido con quemaduras.', { harm: true, a: { health: -24 }, withA: 5, ma: ['Entré en una casa ardiendo.', 9], mb: ['Vi a {a} meterse en el fuego.', 7] })] },

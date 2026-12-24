@@ -1,13 +1,16 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeIsland } from '../engine/island.ts';
-import { makeSite } from '../engine/site.ts';
+import { makeSite, spacious } from '../engine/site.ts';
 import type { Site } from '../engine/site.ts';
 import { checkWorld, newWorld } from '../engine/world.ts';
-import type { World } from '../engine/world.ts';
+import type { Mode, World } from '../engine/world.ts';
 
 export interface Game { world: World; site: Site; /** Qué ha pasado al abrirla, para contarlo. */ note: string }
 const FILE = 'isla.json', COPY = 'isla.anterior.json';
+
+/** La isla de siempre está en la carpeta principal; la del trabajo, dentro de ella. */
+export const homeOf = (base: string, mode: Mode): string => mode === 'work' ? join(base, 'trabajo') : base;
 
 /** Guarda en un fichero aparte y lo renombra, así un corte nunca deja el bueno a medias. Conserva el anterior. */
 export const save = (dir: string, world: World): void => {
@@ -45,10 +48,10 @@ export const archive = (dir: string): string | null => {
   return to;
 };
 
-/** Una isla nueva con bosque suficiente para vivir de él. */
-export const begin = (seed: number): Game => {
+/** Una isla nueva con bosque suficiente para vivir de él y sitio para que crezca la aldea. */
+export const begin = (seed: number, mode: Mode = 'auto'): Game => {
   for (let s = seed; ; s++) {
     const site = makeSite(makeIsland(s));
-    if (site.sources.filter(q => q.kind === 'tree').length >= 60) return { world: newWorld(s, site), site, note: `Empieza una isla nueva, con la semilla ${s}.` };
+    if (site.sources.filter(q => q.kind === 'tree').length >= 60 && spacious(site) && ['pier', 'totem'].every(k => site.slots.some(q => q.kind === k))) return { world: newWorld(s, site, mode), site, note: `Empieza una isla nueva, con la semilla ${s}.` };
   }
 };

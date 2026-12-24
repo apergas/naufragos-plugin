@@ -64,7 +64,7 @@ export const step = (w: World, site: Site): void => {
   life(w, site);
   if (w.minute % DAY === 6 * 60) for (const p of w.people) p.today = {};
   const call = (p: Person, k: number): void => { p.task = { job: 'council', going: true, left: 600, target: null, face: null }; const seat = site.seats[k % site.seats.length]!; p.task.face = Math.atan2(site.fire.x - seat.x, site.fire.y - seat.y); goTo(w, site, p, seat); };
-  story(w, now, weather, call); village(w, now, call);
+  story(w, now, weather, call); village(w, site, now, call);
   for (const p of w.people) {
     const t = p.task, urgent = p.needs.thirst < 12 || (p.needs.hunger < 12 && (w.pot >= 1 || w.stock.food >= 1));
     if (t) {
